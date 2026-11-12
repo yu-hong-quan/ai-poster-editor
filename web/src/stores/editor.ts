@@ -1,0 +1,497 @@
+import { defineStore } from 'pinia'
+import { computed, ref, shallowRef } from 'vue'
+import { ElMessage } from 'element-plus'
+import { PosterEditor, blankPage } from '@/core/editor'
+import { loadFonts } from '@/core/fonts'
+import { uid, type CustomFont, type DocType, type LayerNode, type PageData, type PosterDoc, type SelectionInfo } from '@/core/types'
+import { DOC_TYPES } from '@/core/docTypes'
+import { applyThemeToJson, buildSlide, getTheme, slidesToPages, type SlideContent, type SlideLayout } from '@/core/ppt'
+import { aiApi, posterApi, templateApi, uploadFile, type AiConfig } from '@/api'
+
+const DRAFT_KEY = 'ai-poster-editor:draft'
+
+/** Leafer 实例不放进响应式系统 */
+let core: PosterEditor | null = null
+export const getEditor = () => {
+  if (!core) throw new Error('editor not ready')
+  return core
+}
+
+export const useEditorStore = defineStore('editor', () => {
+  const ready = ref(false)
+  /** 文档类型：海报 / PPT / 流程图 */
+  const docType = ref<DocType>('poster')
+  const docDef = computed(() => DOC_TYPES[docType.value])
+  /** PPT 主题 */
+  const pptTheme = ref('business')
+  /** 页面缩略图（页 id → dataURL） */
+  const thumbs = ref<Record<string, string>>({})
+  /** 当前页备注（PPT） */
+  const notes = ref('')
+  /** 放映模式 */
+  const presenting = ref(false)
+  const connectMode = ref(false)
+  const connectFrom = ref(false)
+  const title = ref('未命名海报')
+  const posterId = ref<string | null>(null)
+  /** 当前海报所在分组（新海报保存时使用） */
+  const posterFolderId = ref<string | null>(null)
+  /** 是否显示「保存海报」对话框（新海报首次保存） */
+  const savePrompt = ref(false)
+
+  // 多页：大 JSON 不进响应式，只保留页面元信息
+  let pageData: PageData[] = []
+  const pages = ref<{ id: string; name: string }[]>([])
+  const currentPage = ref(0)
+
+  const selection = shallowRef<SelectionInfo | null>(null)
+  const layers = shallowRef<LayerNode[]>([])
+  const canvas = ref({ width: 1080, height: 1920, fill: '#ffffff' as any })
+  const zoom = ref(1)
+  const handMode = ref(false)
+  const canUndo = ref(false)
+  const canRedo = ref(false)
+  const dirty = ref(false)
+  const saving = ref(false)
+  const fonts = ref<CustomFont[]>([])
+  const aiConfig = ref<AiConfig | null>(null)
+  const leftTab = ref('templates')
+  /** 模板列表变化时自增，通知模板面板刷新 */
+  const templatesVersion = ref(0)
+
+  // ---------------------------------------------------------------- refresh
+
+  function refreshSelection() {
+    if (!core) return
+    selection.value = core.getSelectionInfo()
+  }
+  function refreshLayers() {
+    if (!core) return
+    layers.value = core.getLayers()
+  }
+  function refreshCanvas() {
+    if (!core) return
+    canvas.value = { width: core.frame.width ?? 0, height: core.frame.height ?? 0, fill: core.frame.fill }
+  }
+
+  let draftTimer: number | undefined
+  function scheduleDraft() {
+    clearTimeout(draftTimer)
+    draftTimer = window.setTimeout(saveDraft, 1500)
+  }
+
+  // ---------------------------------------------------------------- init
+
+  async function init(view: HTMLElement) {
+    core = new PosterEditor(view)
+    if (import.meta.env.DEV) (window as any).__posterEditor = core // 便于调试
+    core.on('select', refreshSelection)
+    core.on('change', () => {
+      dirty.value = true
+      refreshSelection()
+      refreshLayers()
+      refreshCanvas()
+      scheduleDraft()
+      scheduleThumb()
+    })
+    core.on('history', () => {
+      canUndo.value = core!.history.canUndo
+      canRedo.value = core!.history.canRedo
+    })
+    core.on('view', () => {
+      zoom.value = core!.zoom
+      handMode.value = core!.handMode
+      connectMode.value = core!.connectMode
+      connectFrom.value = !!core!.connectFrom
+    })
+
+    const draft = readDraft()
+    if (draft) {
+      await loadDoc(draft.doc, { title: draft.title, posterId: draft.posterId })
+      dirty.value = draft.dirty ?? false
+    } else {
+      await newDoc('poster', 1080, 1920)
+    }
+    ready.value = true
+
+    aiApi
+      .config()
+      .then((c) => (aiConfig.value = c))
+      .catch(() => (aiConfig.value = { configured: false, chatModel: '', imageModel: '', imageModels: [] }))
+  }
+
+  function destroy() {
+    core?.destroy()
+    core = null
+  }
+
+  // ---------------------------------------------------------------- document
+
+  function syncCurrentPage() {
+    if (core && pageData[currentPage.value]) pageData[currentPage.value].json = core.getPageJson()
+  }
+
+  function getDoc(): PosterDoc {
+    syncCurrentPage()
+    return {
+      version: 1,
+      type: docType.value,
+      theme: docType.value === 'ppt' ? pptTheme.value : undefined,
+      pages: pageData.map((p) => ({ ...p })),
+      fonts: [...fonts.value],
+    }
+  }
+
+  async function loadDoc(doc: PosterDoc, meta: { title?: string; posterId?: string | null } = {}) {
+    if (!doc?.pages?.length) throw new Error('海报数据为空')
+    pageData = doc.pages.map((p) => ({ ...p, id: p.id || uid() }))
+    pages.value = pageData.map((p) => ({ id: p.id, name: p.name }))
+    docType.value = doc.type ?? 'poster'
+    pptTheme.value = doc.theme ?? 'business'
+    thumbs.value = {}
+    getEditor().setConnectMode(false)
+    fonts.value = doc.fonts ?? []
+    title.value = meta.title ?? title.value
+    posterId.value = meta.posterId ?? null
+    if (!posterId.value) posterFolderId.value = null
+    await loadFonts(fonts.value)
+    currentPage.value = 0
+    getEditor().loadPage(pageData[0].json)
+    afterPageLoad()
+    dirty.value = false
+  }
+
+  async function newDoc(type: DocType, width: number, height: number) {
+    const def = DOC_TYPES[type]
+    const first: PageData =
+      type === 'ppt'
+        ? { id: uid(), name: '封面', notes: '', json: buildSlide('cover', {}, getTheme(pptTheme.value), width, height) }
+        : { id: uid(), name: '第 1 页', json: blankPage(width, height) }
+    await loadDoc({ version: 1, type, theme: pptTheme.value, pages: [first] }, { title: def.defaultTitle, posterId: null })
+    leftTab.value = def.tabs[type === 'poster' ? 1 : 1].key
+  }
+
+  function afterPageLoad() {
+    refreshSelection()
+    refreshLayers()
+    refreshCanvas()
+    notes.value = pageData[currentPage.value]?.notes ?? ''
+    scheduleThumb(50)
+  }
+
+  // ---------------------------------------------------------------- 缩略图
+
+  let thumbTimer: number | undefined
+  function scheduleThumb(delay = 800) {
+    clearTimeout(thumbTimer)
+    thumbTimer = window.setTimeout(updateThumb, delay)
+  }
+  async function updateThumb() {
+    const page = pageData[currentPage.value]
+    if (!core || !page) return
+    try {
+      const url = await core.exportThumb(160)
+      thumbs.value = { ...thumbs.value, [page.id]: url }
+    } catch {
+      /* 图片未加载完等情况忽略 */
+    }
+  }
+
+  // ---------------------------------------------------------------- 备注（PPT）
+
+  function setNotes(text: string) {
+    notes.value = text
+    const page = pageData[currentPage.value]
+    if (page) page.notes = text
+    dirty.value = true
+    scheduleDraft()
+  }
+
+  // ---------------------------------------------------------------- PPT
+
+  /** 新增一页指定版式的幻灯片（插在当前页之后） */
+  function addSlide(layout: SlideLayout, content: Partial<SlideContent> = {}) {
+    syncCurrentPage()
+    const { width, height } = getEditor().size
+    const page: PageData = {
+      id: uid(),
+      name: content.title?.slice(0, 12) || `第 ${pageData.length + 1} 页`,
+      notes: content.notes ?? '',
+      json: buildSlide(layout, content, getTheme(pptTheme.value), width, height),
+    }
+    insertPage(page)
+  }
+
+  function insertPage(page: PageData) {
+    pageData.splice(currentPage.value + 1, 0, page)
+    pages.value = pageData.map((p) => ({ id: p.id, name: p.name }))
+    currentPage.value = currentPage.value + 1
+    getEditor().loadPage(page.json)
+    afterPageLoad()
+    dirty.value = true
+    scheduleDraft()
+  }
+
+  /** 应用主题到全部幻灯片（只改颜色字体，保留内容） */
+  function applyPptTheme(id: string) {
+    syncCurrentPage()
+    pptTheme.value = id
+    const t = getTheme(id)
+    pageData = pageData.map((p) => ({ ...p, json: applyThemeToJson(p.json, t) }))
+    getEditor().loadPage(pageData[currentPage.value].json, false)
+    getEditor().commit()
+    thumbs.value = {}
+    afterPageLoad()
+    dirty.value = true
+    scheduleDraft()
+    setTimeout(() => refreshAllThumbs(), 200)
+  }
+
+  /** 用 AI 生成的大纲替换全部幻灯片 */
+  function loadAiSlides(slides: SlideContent[], deckTitle?: string, withThumbs = true) {
+    const { width, height } = getEditor().size
+    const newPages = slidesToPages(slides, getTheme(pptTheme.value), width, height)
+    if (!newPages.length) return
+    pageData = newPages
+    pages.value = pageData.map((p) => ({ id: p.id, name: p.name }))
+    currentPage.value = 0
+    thumbs.value = {}
+    if (deckTitle) title.value = deckTitle
+    getEditor().loadPage(pageData[0].json)
+    afterPageLoad()
+    dirty.value = true
+    scheduleDraft()
+    // 后台生成所有页缩略图
+    if (withThumbs) setTimeout(() => refreshAllThumbs(), 300)
+  }
+
+  async function refreshAllThumbs() {
+    if (!core) return
+    syncCurrentPage()
+    const origin = currentPage.value
+    for (let i = 0; i < pageData.length; i++) {
+      if (thumbs.value[pageData[i].id] && i !== origin) continue
+      currentPage.value = i
+      core.loadPage(pageData[i].json, i !== origin)
+      await new Promise((r) => setTimeout(r, 120))
+      await updateThumb()
+    }
+    currentPage.value = origin
+    core.loadPage(pageData[origin].json)
+    afterPageLoad()
+  }
+
+  // ---------------------------------------------------------------- pages
+
+  function switchPage(i: number) {
+    if (i === currentPage.value || !pageData[i]) return
+    clearTimeout(thumbTimer)
+    updateThumb()
+    syncCurrentPage()
+    currentPage.value = i
+    getEditor().loadPage(pageData[i].json)
+    afterPageLoad()
+  }
+
+  function addPage(copyCurrent = false) {
+    syncCurrentPage()
+    const cur = pageData[currentPage.value]
+    let json = copyCurrent ? JSON.parse(JSON.stringify(cur.json)) : blankPage(cur.json.width ?? 1080, cur.json.height ?? 1920)
+    // PPT 的新空白页沿用主题背景
+    if (!copyCurrent && docType.value === 'ppt') json = buildSlide('blank', {}, getTheme(pptTheme.value), cur.json.width ?? 1920, cur.json.height ?? 1080)
+    insertPage({ id: uid(), name: `第 ${pageData.length + 1} 页`, notes: copyCurrent ? cur.notes : '', json })
+  }
+
+  function deletePage(i: number) {
+    if (pageData.length <= 1) return ElMessage.warning('至少保留一页')
+    syncCurrentPage()
+    pageData.splice(i, 1)
+    pages.value = pageData.map((p) => ({ id: p.id, name: p.name }))
+    const next = Math.min(i, pageData.length - 1)
+    currentPage.value = next
+    getEditor().loadPage(pageData[next].json)
+    afterPageLoad()
+    dirty.value = true
+    scheduleDraft()
+  }
+
+  function renamePage(i: number, name: string) {
+    if (!pageData[i]) return
+    pageData[i].name = name
+    pages.value = pageData.map((p) => ({ id: p.id, name: p.name }))
+    dirty.value = true
+  }
+
+  function movePage(from: number, to: number) {
+    if (to < 0 || to >= pageData.length) return
+    syncCurrentPage()
+    const [p] = pageData.splice(from, 1)
+    pageData.splice(to, 0, p)
+    pages.value = pageData.map((x) => ({ id: x.id, name: x.name }))
+    if (currentPage.value === from) currentPage.value = to
+    else if (currentPage.value === to) currentPage.value = from
+    dirty.value = true
+  }
+
+  /** 依次渲染每一页（用于导出全部页面 / 放映 / PPTX） */
+  async function forEachPage(fn: (index: number, name: string, notes: string) => Promise<void>) {
+    syncCurrentPage()
+    const origin = currentPage.value
+    for (let i = 0; i < pageData.length; i++) {
+      if (i !== currentPage.value) {
+        currentPage.value = i
+        getEditor().loadPage(pageData[i].json)
+        await new Promise((r) => setTimeout(r, 300))
+      }
+      await fn(i, pageData[i].name, pageData[i].notes ?? '')
+    }
+    if (currentPage.value !== origin) {
+      currentPage.value = origin
+      getEditor().loadPage(pageData[origin].json)
+    }
+    afterPageLoad()
+  }
+
+  // ---------------------------------------------------------------- fonts
+
+  async function addFont(font: CustomFont) {
+    await loadFonts([font])
+    if (!fonts.value.some((f) => f.family === font.family)) fonts.value = [...fonts.value, font]
+    dirty.value = true
+    scheduleDraft()
+  }
+
+  // ---------------------------------------------------------------- save
+
+  async function makeThumbnail(): Promise<string | undefined> {
+    try {
+      // 缩略图始终用第一页
+      if (currentPage.value !== 0) return undefined
+      const blob = await getEditor().exportBlob(360)
+      return await uploadFile(blob, 'thumb.png', 'thumb')
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * 保存。新海报首次保存时先弹出「保存海报」对话框选择名称和分组，
+   * 对话框确认后带 meta 再次调用。
+   */
+  async function save(meta?: { title: string; folderId: string | null }) {
+    if (saving.value) return
+    if (!posterId.value && !meta) {
+      savePrompt.value = true
+      return
+    }
+    if (meta) {
+      title.value = meta.title
+      posterFolderId.value = meta.folderId
+    }
+    saving.value = true
+    try {
+      const doc = getDoc()
+      const thumb = await makeThumbnail()
+      const rec = posterId.value
+        ? await posterApi.update(posterId.value, title.value, doc, thumb)
+        : await posterApi.create(title.value, doc, thumb, posterFolderId.value)
+      posterId.value = rec.id
+      dirty.value = false
+      saveDraft()
+      ElMessage.success('已保存')
+    } catch (e: any) {
+      ElMessage.error('保存失败：' + e.message)
+    } finally {
+      saving.value = false
+    }
+  }
+
+  async function saveAsTemplate(name: string, category: string) {
+    const doc = getDoc()
+    const thumb = await makeThumbnail()
+    await templateApi.create(name, category, doc, thumb)
+    ElMessage.success('已保存为模板')
+  }
+
+  async function openPoster(id: string) {
+    const rec = await posterApi.get(id)
+    await loadDoc(rec.data, { title: rec.title, posterId: rec.id })
+    posterFolderId.value = (rec as any).folder_id ?? null
+    saveDraft()
+  }
+
+  // ---------------------------------------------------------------- draft
+
+  function saveDraft() {
+    if (!core) return
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: title.value, posterId: posterId.value, dirty: dirty.value, doc: getDoc() }))
+    } catch {
+      /* 存储已满或不可用时忽略 */
+    }
+  }
+
+  function readDraft(): { title: string; posterId: string | null; dirty?: boolean; doc: PosterDoc } | null {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY)
+      return raw ? JSON.parse(raw) : null
+    } catch {
+      return null
+    }
+  }
+
+  return {
+    ready,
+    docType,
+    docDef,
+    pptTheme,
+    thumbs,
+    notes,
+    presenting,
+    connectMode,
+    connectFrom,
+    setNotes,
+    addSlide,
+    applyPptTheme,
+    loadAiSlides,
+    refreshAllThumbs,
+    title,
+    posterId,
+    posterFolderId,
+    savePrompt,
+    pages,
+    currentPage,
+    selection,
+    layers,
+    canvas,
+    zoom,
+    handMode,
+    canUndo,
+    canRedo,
+    dirty,
+    saving,
+    fonts,
+    aiConfig,
+    leftTab,
+    templatesVersion,
+    init,
+    destroy,
+    refreshSelection,
+    refreshLayers,
+    refreshCanvas,
+    getDoc,
+    loadDoc,
+    newDoc,
+    switchPage,
+    addPage,
+    deletePage,
+    renamePage,
+    movePage,
+    forEachPage,
+    addFont,
+    save,
+    saveAsTemplate,
+    openPoster,
+    saveDraft,
+  }
+})
