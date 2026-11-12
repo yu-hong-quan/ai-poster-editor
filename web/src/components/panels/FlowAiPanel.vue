@@ -54,7 +54,7 @@ async function generate() {
       </div>
       <div class="row">
         <label>方向</label>
-        <el-radio-group v-model="form.direction" size="small">
+        <el-radio-group v-model="form.direction">
           <el-radio-button value="auto">自动</el-radio-button>
           <el-radio-button value="TB">从上到下</el-radio-button>
           <el-radio-button value="LR">从左到右</el-radio-button>

@@ -10,4 +10,4 @@ import App from './App.vue'
 
 const app = createApp(App)
 for (const [name, comp] of Object.entries(Icons)) app.component(name, comp)
-app.use(createPinia()).use(ElementPlus, { locale: zhCn, size: 'small' }).mount('#app')
+app.use(createPinia()).use(ElementPlus, { locale: zhCn, size: 'default' }).mount('#app')

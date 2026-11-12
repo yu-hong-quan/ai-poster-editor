@@ -221,9 +221,13 @@ export class FlowManager {
     const from = this.nodeById(data.from),
       to = this.nodeById(data.to)
     if (!from || !to || from === to) return null
+    const [side1, side2] = this.sidesFor(from, to)
     const c: Connector = new Connector(this.ed.app as any, {
       from,
       to,
+      // 按两节点相对位置固定出入边：上下关系走 底→顶，左右关系走 右→左
+      opt1: { side: side1 },
+      opt2: { side: side2 },
       routeType: data.route,
       stroke: data.stroke,
       strokeWidth: data.strokeWidth,
@@ -248,7 +252,33 @@ export class FlowManager {
     c.editable = true
     // 连线只能被选中（改样式 / 删除），不能直接移动或缩放
     ;(c as any).editConfig = { moveable: false, resizeable: false, rotateable: false, skewable: false }
+    // 插件内部的端点手柄只在 point 模式使用，却停在 (0,0) 撑大连线的包围盒（选框从画板左上角开始），
+    // 节点模式下不需要，直接移出分组
+    for (const h of [(c as any).fromHandle, (c as any).toHandle]) if (h?.parent === c) h.remove()
     return c
+  }
+
+  private sidesFor(from: IUI, to: IUI): ['top' | 'bottom' | 'left' | 'right', 'top' | 'bottom' | 'left' | 'right'] {
+    const a = from.getBounds('box', this.frame),
+      b = to.getBounds('box', this.frame)
+    const dx = b.x + b.width / 2 - (a.x + a.width / 2)
+    const dy = b.y + b.height / 2 - (a.y + a.height / 2)
+    // 竖向间距明显大于横向时按上下连接（同一行的节点按左右连接）
+    const vertical = Math.abs(dy) > Math.max(a.height, b.height) / 2 && Math.abs(dy) >= Math.abs(dx) * 0.6
+    if (vertical) return dy > 0 ? ['bottom', 'top'] : ['top', 'bottom']
+    return dx >= 0 ? ['right', 'left'] : ['left', 'right']
+  }
+
+  /** 按当前节点位置重新确定所有连线的出入边（自动排版 / AI 生成后调用） */
+  rebuildConnectors() {
+    const sel = this.ed.selected
+    for (const c of this.connectors()) {
+      const idx = this.frame.children.indexOf(c)
+      const n = this.makeConnector((c as any).data.conn)
+      c.destroy()
+      if (n) this.frame.add(n, idx)
+    }
+    if (sel.some(isConnector)) this.ed.app.editor.cancel()
   }
 
   /** 页面 JSON 载入后，把静态的连线数据重建为可交互的 Connector */
@@ -452,7 +482,7 @@ export class FlowManager {
       n.x = Math.round(cx - (n.width ?? 0) / 2)
       n.y = Math.round(cy - (n.height ?? 0) / 2)
     }
-    this.refreshConnectors()
+    this.rebuildConnectors()
     this.ed.commit()
     return { width: graph.width as number, height: graph.height as number }
   }

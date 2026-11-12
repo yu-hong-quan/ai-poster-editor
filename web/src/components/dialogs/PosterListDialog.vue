@@ -144,7 +144,7 @@ const fmt = (t: number) => new Date(t * 1000).toLocaleString()
         </div>
         <div class="f-title">
           <span>分组</span>
-          <el-button size="small" text type="primary" @click="newFolder"><el-icon><Plus /></el-icon>新建</el-button>
+          <el-button text type="primary" @click="newFolder"><el-icon><Plus /></el-icon>新建</el-button>
         </div>
         <div
           v-for="f in folders"
@@ -175,7 +175,7 @@ const fmt = (t: number) => new Date(t * 1000).toLocaleString()
 
       <section class="main">
         <div class="filter-row">
-          <el-radio-group v-model="typeFilter" size="small">
+          <el-radio-group v-model="typeFilter">
             <el-radio-button value="all">全部类型</el-radio-button>
             <el-radio-button value="poster">海报</el-radio-button>
             <el-radio-button value="ppt">PPT</el-radio-button>
@@ -208,7 +208,7 @@ const fmt = (t: number) => new Date(t * 1000).toLocaleString()
               </div>
             </div>
             <el-dropdown class="menu" trigger="click" @command="(c: string) => onCommand(c, p)" @click.stop>
-              <el-button circle size="small" @click.stop><el-icon><MoreFilled /></el-icon></el-button>
+              <el-button circle @click.stop><el-icon><MoreFilled /></el-icon></el-button>
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item command="open">打开</el-dropdown-item>

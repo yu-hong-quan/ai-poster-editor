@@ -3,6 +3,7 @@ import type { PosterEditor } from './editor'
 export interface ShortcutHandlers {
   save: () => void
   pasteImage: (file: File) => void
+  toggleFullscreen: () => void
 }
 
 function isTyping(e: Event) {
@@ -44,6 +45,7 @@ export function bindShortcuts(getEditor: () => PosterEditor, h: ShortcutHandlers
     if (key === 'escape') return ed.connectMode ? ed.setConnectMode(false) : ed.cancelSelect()
     if (!mod && key === 'h') return ed.setHandMode(!ed.handMode)
     if (!mod && key === 'v') return ed.setHandMode(false)
+    if (!mod && key === 'f') return e.preventDefault(), h.toggleFullscreen()
   }
 
   // 粘贴：系统剪贴板有图片则上传插入，否则粘贴内部复制的元素
@@ -75,6 +77,7 @@ export const SHORTCUT_LIST: [string, string][] = [
   ['方向键（Shift 加速）', '微调位置'],
   ['Ctrl + 滚轮 / Ctrl + = -', '缩放画布'],
   ['Ctrl + 0', '适应画布'],
+  ['F / Esc', '画布全屏 / 退出全屏'],
   ['滚轮 / 空格 + 拖拽 / 鼠标中键拖拽', '平移画布'],
   ['H / V', '抓手工具（拖动平移画布）/ 选择工具'],
   ['双击画布空白处', '适应画布'],

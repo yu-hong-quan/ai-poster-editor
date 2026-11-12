@@ -30,6 +30,8 @@ export const useEditorStore = defineStore('editor', () => {
   const notes = ref('')
   /** 放映模式 */
   const presenting = ref(false)
+  /** 画布区全屏 */
+  const canvasFullscreen = ref(false)
   const connectMode = ref(false)
   const connectFrom = ref(false)
   const title = ref('未命名海报')
@@ -120,7 +122,31 @@ export const useEditorStore = defineStore('editor', () => {
       .catch(() => (aiConfig.value = { configured: false, chatModel: '', imageModel: '', imageModels: [] }))
   }
 
+  // ---------------------------------------------------------------- 画布全屏
+
+  const FULLSCREEN_SELECTOR = '.canvas-stage'
+  function onFullscreenChange() {
+    const el = document.fullscreenElement
+    const on = !!el && el.matches(FULLSCREEN_SELECTOR)
+    if (on === canvasFullscreen.value) return
+    canvasFullscreen.value = on
+    if (core) core.fitPadding = on ? [88, 48, 48, 48] : 48
+    // 容器尺寸变化后重新适应画布
+    setTimeout(() => core?.zoomFit(), 150)
+  }
+  document.addEventListener('fullscreenchange', onFullscreenChange)
+
+  async function toggleCanvasFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.querySelector<HTMLElement>(FULLSCREEN_SELECTOR)?.requestFullscreen()
+    } catch (e: any) {
+      ElMessage.warning('浏览器不允许全屏：' + (e?.message ?? e))
+    }
+  }
+
   function destroy() {
+    document.removeEventListener('fullscreenchange', onFullscreenChange)
     core?.destroy()
     core = null
   }
@@ -448,6 +474,8 @@ export const useEditorStore = defineStore('editor', () => {
     thumbs,
     notes,
     presenting,
+    canvasFullscreen,
+    toggleCanvasFullscreen,
     connectMode,
     connectFrom,
     setNotes,

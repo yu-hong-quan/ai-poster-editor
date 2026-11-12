@@ -40,7 +40,8 @@ const tab = ref<'props' | 'layers'>('props')
 .tab {
   flex: 1;
   text-align: center;
-  padding: 10px 0;
+  padding: 14px 0;
+  font-size: 15px;
   cursor: pointer;
   color: var(--muted);
   border-bottom: 2px solid transparent;

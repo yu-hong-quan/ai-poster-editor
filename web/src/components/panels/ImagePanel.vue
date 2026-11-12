@@ -194,15 +194,15 @@ function onDropToFolder(e: DragEvent, target: string) {
       </div>
 
       <div class="filter-bar">
-        <el-checkbox v-model="aiOnly" size="small">只看 AI 生成</el-checkbox>
-        <el-button size="small" text :type="managing ? 'primary' : ''" @click="toggleManage">{{ managing ? '完成' : '批量管理' }}</el-button>
+        <el-checkbox v-model="aiOnly">只看 AI 生成</el-checkbox>
+        <el-button text :type="managing ? 'primary' : ''" @click="toggleManage">{{ managing ? '完成' : '批量管理' }}</el-button>
       </div>
 
       <div v-if="managing" class="batch-bar">
-        <el-button size="small" text @click="pickAll">{{ picked.size === images.length && images.length ? '取消全选' : '全选' }}</el-button>
+        <el-button text @click="pickAll">{{ picked.size === images.length && images.length ? '取消全选' : '全选' }}</el-button>
         <span class="muted">已选 {{ picked.size }}</span>
         <el-dropdown trigger="click" :disabled="!picked.size" @command="(c: string) => onMoveCommand(c, [...picked])">
-          <el-button size="small" :disabled="!picked.size">移动到</el-button>
+          <el-button :disabled="!picked.size">移动到</el-button>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="none">未分组</el-dropdown-item>
@@ -211,7 +211,7 @@ function onDropToFolder(e: DragEvent, target: string) {
             </el-dropdown-menu>
           </template>
         </el-dropdown>
-        <el-button size="small" type="danger" plain :disabled="!picked.size" @click="deleteUrls([...picked])">删除</el-button>
+        <el-button type="danger" plain :disabled="!picked.size" @click="deleteUrls([...picked])">删除</el-button>
       </div>
 
       <div v-loading="loading" class="img-grid">

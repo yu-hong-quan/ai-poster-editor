@@ -30,7 +30,7 @@ watch(
   <aside class="left-panel">
     <nav class="tabs">
       <div v-for="t in store.docDef.tabs" :key="t.key" class="tab" :class="{ active: store.leftTab === t.key, ai: t.key === 'ai' }" @click="toggle(t.key)">
-        <el-icon :size="20"><component :is="t.icon" /></el-icon>
+        <el-icon :size="22"><component :is="t.icon" /></el-icon>
         <span>{{ t.label }}</span>
       </div>
     </nav>
@@ -58,7 +58,7 @@ watch(
   min-height: 0;
 }
 .tabs {
-  width: 64px;
+  width: 76px;
   border-right: 1px solid var(--border);
   padding-top: 6px;
 }
@@ -66,9 +66,9 @@ watch(
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 10px 0;
-  font-size: 12px;
+  gap: 6px;
+  padding: 14px 0;
+  font-size: 13px;
   color: var(--muted);
   cursor: pointer;
 }
@@ -84,6 +84,6 @@ watch(
   color: #7b4dff;
 }
 .content {
-  width: 300px;
+  width: var(--left-w);
 }
 </style>

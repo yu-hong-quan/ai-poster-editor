@@ -81,7 +81,7 @@ const multipleNodes = computed(() => sel.value.count > 1)
     </div>
     <div class="row">
       <label>位置</label>
-      <el-radio-group :model-value="f.labelPos" size="small" @change="(v: any) => ed().flow.setLabelPos(ed().selected, v as LabelPos)">
+      <el-radio-group :model-value="f.labelPos" @change="(v: any) => ed().flow.setLabelPos(ed().selected, v as LabelPos)">
         <el-radio-button v-for="o in LABEL_POS_OPTIONS" :key="o.value" :value="o.value" :title="'文字在' + o.label">{{ o.label.slice(0, 1) }}</el-radio-button>
       </el-radio-group>
     </div>
@@ -94,10 +94,10 @@ const multipleNodes = computed(() => sel.value.count > 1)
     <FillEditor :value="f.fill" :allow-image="false" @change="(fill) => node({ fill: fill ?? undefined })" />
     <div class="panel-title mt">添加下一步（自动连线）</div>
     <div class="next">
-      <el-button size="small" @click="addNext('up')">↑ 上</el-button>
-      <el-button size="small" @click="addNext('left')">← 左</el-button>
-      <el-button size="small" @click="addNext('right')">右 →</el-button>
-      <el-button size="small" @click="addNext('down')">下 ↓</el-button>
+      <el-button @click="addNext('up')">↑ 上</el-button>
+      <el-button @click="addNext('left')">← 左</el-button>
+      <el-button @click="addNext('right')">右 →</el-button>
+      <el-button @click="addNext('down')">下 ↓</el-button>
     </div>
   </div>
 
@@ -114,7 +114,7 @@ const multipleNodes = computed(() => sel.value.count > 1)
     </div>
     <div class="row mt">
       <label>路径</label>
-      <el-radio-group :model-value="f.route" size="small" @change="(v: any) => conn({ route: v })">
+      <el-radio-group :model-value="f.route" @change="(v: any) => conn({ route: v })">
         <el-radio-button value="orthogonal">折线</el-radio-button>
         <el-radio-button value="bezier">曲线</el-radio-button>
         <el-radio-button value="straight">直线</el-radio-button>
@@ -143,8 +143,8 @@ const multipleNodes = computed(() => sel.value.count > 1)
       <el-input v-model="labelText" placeholder="如：是 / 否 / 蒸汽" @change="conn({ label: labelText || undefined })" />
     </div>
     <div class="row">
-      <el-button size="small" @click="ed().flow.reverseConnector(ed().selected[0])"><el-icon><Switch /></el-icon>&nbsp;反转方向</el-button>
-      <el-button size="small" type="danger" plain @click="ed().deleteSelected()"><el-icon><Delete /></el-icon>&nbsp;删除连线</el-button>
+      <el-button @click="ed().flow.reverseConnector(ed().selected[0])"><el-icon><Switch /></el-icon>&nbsp;反转方向</el-button>
+      <el-button type="danger" plain @click="ed().deleteSelected()"><el-icon><Delete /></el-icon>&nbsp;删除连线</el-button>
     </div>
     <p class="tip">双击连线也可以直接编辑文字。连线会自动避开节点并随节点移动。</p>
   </div>

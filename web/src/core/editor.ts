@@ -247,8 +247,11 @@ export class PosterEditor {
 
   // ------------------------------------------------------------------ view
 
+  /** 适应画布。全屏时顶部有悬浮工具栏，额外留出空间（[上, 右, 下, 左]） */
+  fitPadding: number | number[] = 48
+
   zoomFit() {
-    this.app.tree.zoom(this.frame, 48)
+    this.app.tree.zoom(this.frame, this.fitPadding as any)
     this.emit('view')
   }
 

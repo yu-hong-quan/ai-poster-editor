@@ -110,7 +110,7 @@ async function dissolveCategory(name: string) {
       <div class="panel-title">
         <span>我的模板 <span class="muted">({{ mineOfType.length }})</span></span>
         <el-dropdown v-if="myCategory !== '全部'" trigger="click" @command="(c: string) => (c === 'rename' ? renameCategory(myCategory) : dissolveCategory(myCategory))">
-          <el-button size="small" text>管理分类 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+          <el-button text>管理分类 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="rename">重命名「{{ myCategory }}」</el-dropdown-item>

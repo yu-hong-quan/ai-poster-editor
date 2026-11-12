@@ -87,7 +87,7 @@ watch(
   <div :key="sel.ids.join(',')">
     <!-- 头部 -->
     <div class="panel-section head">
-      <el-tag size="small" effect="plain">{{ typeLabel }}</el-tag>
+      <el-tag effect="plain">{{ typeLabel }}</el-tag>
       <el-input
         v-if="sel.count === 1"
         :model-value="p.name"
@@ -108,12 +108,12 @@ watch(
         <span v-else-if="sel.inGroup && sel.parentGroupName" class="muted small">位于「{{ sel.parentGroupName }}」</span>
       </div>
       <div class="ops">
-        <el-button size="small" @click="ed().group()"><el-icon><FolderAdd /></el-icon>&nbsp;{{ sel.count > 1 ? '编成分组' : '单独成组' }}</el-button>
-        <el-button v-if="sel.hasGroup" size="small" @click="ed().ungroup()">解散分组</el-button>
-        <el-button v-if="sel.isGroup" size="small" @click="ed().enterGroup()">进入编辑</el-button>
-        <el-button v-if="sel.isGroup" size="small" @click="ed().selectGroupChildren()">选中组内全部</el-button>
-        <el-button v-if="sel.inGroup" size="small" @click="ed().moveOutOfGroup()">移出分组</el-button>
-        <el-button v-if="sel.inGroup && sel.count === 1" size="small" @click="ed().selectParentGroup()">选中所在分组</el-button>
+        <el-button @click="ed().group()"><el-icon><FolderAdd /></el-icon>&nbsp;{{ sel.count > 1 ? '编成分组' : '单独成组' }}</el-button>
+        <el-button v-if="sel.hasGroup" @click="ed().ungroup()">解散分组</el-button>
+        <el-button v-if="sel.isGroup" @click="ed().enterGroup()">进入编辑</el-button>
+        <el-button v-if="sel.isGroup" @click="ed().selectGroupChildren()">选中组内全部</el-button>
+        <el-button v-if="sel.inGroup" @click="ed().moveOutOfGroup()">移出分组</el-button>
+        <el-button v-if="sel.inGroup && sel.count === 1" @click="ed().selectParentGroup()">选中所在分组</el-button>
       </div>
     </div>
 
@@ -129,8 +129,8 @@ watch(
         <el-tooltip content="底部对齐"><el-button text @click="ed().align('bottom')">⊥</el-button></el-tooltip>
       </div>
       <div v-if="sel.count >= 3" class="btn-row">
-        <el-button size="small" @click="ed().distribute('x')">水平等距</el-button>
-        <el-button size="small" @click="ed().distribute('y')">垂直等距</el-button>
+        <el-button @click="ed().distribute('x')">水平等距</el-button>
+        <el-button @click="ed().distribute('y')">垂直等距</el-button>
       </div>
     </div>
 
@@ -157,7 +157,7 @@ watch(
       <div class="panel-title">
         文字
         <el-popover v-model:visible="polish.open" placement="left" :width="300" trigger="click">
-          <template #reference><el-button size="small" text type="primary"><el-icon><MagicStick /></el-icon>&nbsp;AI 改写</el-button></template>
+          <template #reference><el-button text type="primary"><el-icon><MagicStick /></el-icon>&nbsp;AI 改写</el-button></template>
           <div class="row">
             <el-select v-model="polish.instruction" filterable allow-create style="flex: 1">
               <el-option v-for="i in INSTRUCTIONS" :key="i" :label="i" :value="i" />
@@ -218,7 +218,7 @@ watch(
     <div v-if="isShape && sel.isImage" class="panel-section">
       <div class="panel-title">形状蒙版</div>
       <div class="mask-grid">
-        <el-button v-for="m in MASKS" :key="m.label" size="small" @click="ed().convertShape(m.tag, m.extra)">{{ m.label }}</el-button>
+        <el-button v-for="m in MASKS" :key="m.label" @click="ed().convertShape(m.tag, m.extra)">{{ m.label }}</el-button>
       </div>
     </div>
 

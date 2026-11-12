@@ -74,6 +74,20 @@ async function onDrop(e: DragEvent) {
   >
     <div ref="view" class="leafer-view"></div>
     <div v-if="dragOver" class="drop-mask">松开鼠标添加图片</div>
+    <!-- 全屏时顶栏不可见，提供悬浮工具栏（不使用下拉等会传送到 body 的组件，否则全屏内看不到） -->
+    <div v-if="store.canvasFullscreen" class="fs-bar" @pointerdown.stop>
+      <el-tooltip content="选择 V" :teleported="false"><el-button text :class="{ on: !store.handMode }" @click="getEditor().setHandMode(false)"><el-icon><Pointer /></el-icon></el-button></el-tooltip>
+      <el-tooltip content="抓手 H" :teleported="false"><el-button text :class="{ on: store.handMode }" @click="getEditor().setHandMode(!store.handMode)">✋</el-button></el-tooltip>
+      <span class="sep"></span>
+      <el-tooltip content="撤销" :teleported="false"><el-button text :disabled="!store.canUndo" @click="getEditor().undo()"><el-icon><RefreshLeft /></el-icon></el-button></el-tooltip>
+      <el-tooltip content="重做" :teleported="false"><el-button text :disabled="!store.canRedo" @click="getEditor().redo()"><el-icon><RefreshRight /></el-icon></el-button></el-tooltip>
+      <span class="sep"></span>
+      <el-button text @click="getEditor().zoomOut()"><el-icon><ZoomOut /></el-icon></el-button>
+      <el-button text class="zoom" @click="getEditor().zoomFit()">{{ Math.round(store.zoom * 100) }}%</el-button>
+      <el-button text @click="getEditor().zoomIn()"><el-icon><ZoomIn /></el-icon></el-button>
+      <span class="sep"></span>
+      <el-button text @click="store.toggleCanvasFullscreen()"><el-icon><Close /></el-icon>&nbsp;退出全屏</el-button>
+    </div>
     <div v-if="store.handMode" class="mode-tip">抓手模式：拖动平移画布 · 按 V 返回选择</div>
     <div v-if="store.connectMode" class="mode-tip conn">
       连线模式：{{ store.connectFrom ? '点击目标节点' : '点击起点节点' }} · Esc 退出
@@ -135,6 +149,42 @@ async function onDrop(e: DragEvent) {
 .canvas-wrap.hand .leafer-view:active {
   cursor: grabbing;
 }
+.fs-bar {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+}
+.fs-bar .el-button {
+  margin: 0;
+  font-size: 16px;
+}
+.fs-bar .el-button.on {
+  color: var(--primary);
+  background: #e8edff;
+}
+.fs-bar .zoom {
+  min-width: 64px;
+  font-size: 14px;
+}
+.fs-bar .sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--border);
+}
+/* 全屏时提示条下移，避开工具栏 */
+.fs-bar ~ .mode-tip {
+  top: 72px;
+}
 .mode-tip.conn {
   background: rgba(79, 124, 255, 0.9);
 }
@@ -174,7 +224,8 @@ async function onDrop(e: DragEvent) {
   margin: 0;
   padding: 6px 0;
   list-style: none;
-  min-width: 180px;
+  min-width: 210px;
+  font-size: 14px;
   background: #fff;
   border-radius: 8px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.15);
@@ -182,7 +233,7 @@ async function onDrop(e: DragEvent) {
 .ctx-menu li {
   display: flex;
   justify-content: space-between;
-  padding: 7px 14px;
+  padding: 9px 16px;
   cursor: pointer;
 }
 .ctx-menu li span {

@@ -18,6 +18,7 @@ async function onCanvasReady(view: HTMLElement) {
   await store.init(view)
   unbind.value = bindShortcuts(getEditor, {
     save: () => store.save(),
+    toggleFullscreen: () => store.toggleCanvasFullscreen(),
     pasteImage: async (file) => {
       try {
         const url = await uploadFile(file, file.name || 'paste.png')
@@ -40,7 +41,7 @@ onBeforeUnmount(() => {
   <div class="layout">
     <TopBar class="top" />
     <LeftPanel class="left" />
-    <main class="center">
+    <main class="center canvas-stage">
       <CanvasArea @ready="onCanvasReady" />
       <PageBar />
     </main>
@@ -51,8 +52,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .layout {
   display: grid;
-  grid-template-columns: auto 1fr 280px;
-  grid-template-rows: 52px 1fr;
+  grid-template-columns: auto 1fr var(--right-w);
+  grid-template-rows: 60px 1fr;
   grid-template-areas:
     'top top top'
     'left center right';
@@ -63,6 +64,10 @@ onBeforeUnmount(() => {
 }
 .left {
   grid-area: left;
+}
+/* 全屏时容器需要自己的背景 */
+.canvas-stage:fullscreen {
+  background: var(--canvas-bg);
 }
 .center {
   grid-area: center;

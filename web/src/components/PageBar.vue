@@ -76,8 +76,8 @@ const thumbStyle = () => {
           </template>
         </el-dropdown>
         <div class="add">
-          <el-tooltip :content="`新建空白${store.docDef.pageLabel}`"><el-button size="small" circle @click="store.addPage(false)"><el-icon><Plus /></el-icon></el-button></el-tooltip>
-          <el-tooltip :content="`复制当前${store.docDef.pageLabel}`"><el-button size="small" circle @click="store.addPage(true)"><el-icon><CopyDocument /></el-icon></el-button></el-tooltip>
+          <el-tooltip :content="`新建空白${store.docDef.pageLabel}`"><el-button circle @click="store.addPage(false)"><el-icon><Plus /></el-icon></el-button></el-tooltip>
+          <el-tooltip :content="`复制当前${store.docDef.pageLabel}`"><el-button circle @click="store.addPage(true)"><el-icon><CopyDocument /></el-icon></el-button></el-tooltip>
         </div>
       </div>
       <div class="muted info">{{ store.canvas.width }} × {{ store.canvas.height }} px<br />右键缩略图可排序 / 删除</div>
@@ -95,7 +95,7 @@ const thumbStyle = () => {
   border-bottom: 1px solid var(--border);
 }
 .notes-head {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   cursor: pointer;
   display: flex;
@@ -145,7 +145,7 @@ const thumbStyle = () => {
   border-color: var(--primary);
 }
 .pname {
-  font-size: 11px;
+  font-size: 12px;
   margin-top: 2px;
   max-width: 110px;
   white-space: nowrap;
@@ -166,7 +166,7 @@ const thumbStyle = () => {
   margin: 0;
 }
 .info {
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
   text-align: right;
   line-height: 1.6;

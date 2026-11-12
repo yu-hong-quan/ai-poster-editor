@@ -32,14 +32,6 @@ function nearestRatio(w: number, h: number) {
 const poster = reactive({ topic: '', style: '现代简约', withImage: true, model: '', size: '1K' })
 const posterStep = ref('')
 const posterProgress = ref(0)
-watch(
-  () => store.aiConfig,
-  (c) => {
-    if (c && !poster.model) poster.model = c.imageModel
-    if (c && !gen.model) gen.model = c.imageModel
-  },
-  { immediate: true },
-)
 
 async function generatePoster() {
   if (!poster.topic.trim()) return ElMessage.warning('请描述海报主题')
@@ -127,6 +119,15 @@ function useVariant(v: CopyVariant) {
 
 // ============================ 生图 ============================
 const gen = reactive({ prompt: '', model: '', ratio: 'canvas', size: '1K', useRef: false, optimizing: false })
+// 默认图片模型（需在 poster / gen 都声明之后再注册 immediate watch）
+watch(
+  () => store.aiConfig,
+  (c) => {
+    if (c && !poster.model) poster.model = c.imageModel
+    if (c && !gen.model) gen.model = c.imageModel
+  },
+  { immediate: true },
+)
 const tasks = ref<{ id: number; prompt: string; progress: number; status: 'running' | 'done' | 'error'; urls: string[]; error?: string }[]>([])
 let taskSeq = 0
 
@@ -242,10 +243,10 @@ async function generatePalette() {
           <div class="v-line body" @click="useLine(v.body, 'body')">{{ v.body }}</div>
           <div class="v-line sub" @click="useLine(v.slogan, 'subtitle')">{{ v.slogan }}</div>
           <div class="tags">
-            <el-tag v-if="v.cta" size="small" type="danger" @click="useLine(v.cta, 'subtitle')">{{ v.cta }}</el-tag>
-            <el-tag v-for="t in v.tags" :key="t" size="small" @click="useLine(t, 'body')">{{ t }}</el-tag>
+            <el-tag v-if="v.cta" type="danger" @click="useLine(v.cta, 'subtitle')">{{ v.cta }}</el-tag>
+            <el-tag v-for="t in v.tags" :key="t" @click="useLine(t, 'body')">{{ t }}</el-tag>
           </div>
-          <el-button size="small" text type="primary" @click="useVariant(v)">整套添加到画布</el-button>
+          <el-button text type="primary" @click="useVariant(v)">整套添加到画布</el-button>
         </div>
         <p v-if="copy.variants.length" class="tip">点击任意一行：选中文字时替换内容，否则新建文字。</p>
       </el-collapse-item>
@@ -255,7 +256,7 @@ async function generatePalette() {
         <template #title><span class="sec-title">🎨 AI 生图</span></template>
         <el-input v-model="gen.prompt" type="textarea" :rows="4" placeholder="描述画面，例如：一杯冒着热气的拿铁，木质桌面，窗外秋日暖阳，胶片质感" />
         <div class="row mt">
-          <el-button size="small" :loading="gen.optimizing" @click="optimizePrompt"><el-icon><MagicStick /></el-icon>&nbsp;优化提示词</el-button>
+          <el-button :loading="gen.optimizing" @click="optimizePrompt"><el-icon><MagicStick /></el-icon>&nbsp;优化提示词</el-button>
         </div>
         <div class="row">
           <label>模型</label>
@@ -287,9 +288,9 @@ async function generatePalette() {
             <div v-for="u in t.urls" :key="u" class="result">
               <img :src="u" @click="getEditor().addImage(u)" />
               <div class="r-ops">
-                <el-button size="small" @click="getEditor().addImage(u)">添加</el-button>
-                <el-button size="small" @click="getEditor().addImage(u, { asBackground: true })">设为背景</el-button>
-                <el-button size="small" :disabled="!store.selection" @click="replaceSelected(u)">替换选中</el-button>
+                <el-button @click="getEditor().addImage(u)">添加</el-button>
+                <el-button @click="getEditor().addImage(u, { asBackground: true })">设为背景</el-button>
+                <el-button :disabled="!store.selection" @click="replaceSelected(u)">替换选中</el-button>
               </div>
             </div>
           </div>

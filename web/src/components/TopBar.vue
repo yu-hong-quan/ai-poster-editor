@@ -122,6 +122,7 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
         </template>
       </el-dropdown>
       <el-tooltip content="放大"><el-button text @click="getEditor().zoomIn()"><el-icon><ZoomIn /></el-icon></el-button></el-tooltip>
+      <el-tooltip content="画布全屏 F"><el-button text @click="store.toggleCanvasFullscreen()"><el-icon><FullScreen /></el-icon></el-button></el-tooltip>
     </div>
 
     <div class="actions">
@@ -168,22 +169,23 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
 .topbar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 14px;
+  gap: 14px;
+  padding: 0 18px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-weight: 700;
-  font-size: 15px;
+  font-size: 17px;
 }
 .logo {
   display: inline-flex;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
+  font-size: 16px;
   align-items: center;
   justify-content: center;
   border-radius: 7px;
@@ -191,7 +193,7 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
   background: linear-gradient(135deg, #6a5cff, #ff6fb1);
 }
 .title {
-  width: 200px;
+  width: 240px;
 }
 .doc-type {
   margin-right: -8px;
@@ -219,7 +221,13 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
 .actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
+}
+.actions .el-button {
+  margin: 0;
+}
+.tools .el-button {
+  font-size: 16px;
 }
 .unsaved {
   font-size: 12px;

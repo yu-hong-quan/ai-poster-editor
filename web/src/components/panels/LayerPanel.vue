@@ -131,16 +131,16 @@ const sel = computed(() => store.selection)
   <div class="layers">
     <div class="toolbar">
       <el-tooltip content="把选中元素编成分组 (Ctrl+G)">
-        <el-button size="small" :disabled="!sel" @click="getEditor().group()"><el-icon><FolderAdd /></el-icon>&nbsp;分组</el-button>
+        <el-button :disabled="!sel" @click="getEditor().group()"><el-icon><FolderAdd /></el-icon>&nbsp;分组</el-button>
       </el-tooltip>
       <el-tooltip content="解散选中的分组 (Ctrl+Shift+G)">
-        <el-button size="small" :disabled="!sel?.hasGroup" @click="getEditor().ungroup()">解散</el-button>
+        <el-button :disabled="!sel?.hasGroup" @click="getEditor().ungroup()">解散</el-button>
       </el-tooltip>
       <el-tooltip content="移出所在分组">
-        <el-button size="small" :disabled="!sel?.inGroup" @click="getEditor().moveOutOfGroup()">移出</el-button>
+        <el-button :disabled="!sel?.inGroup" @click="getEditor().moveOutOfGroup()">移出</el-button>
       </el-tooltip>
       <el-dropdown trigger="click" @command="(c: string) => (c === 'open' ? expandAll(true) : c === 'close' ? expandAll(false) : getEditor().ungroupAll())">
-        <el-button size="small" text><el-icon><MoreFilled /></el-icon></el-button>
+        <el-button text><el-icon><MoreFilled /></el-icon></el-button>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item command="open">展开全部分组</el-dropdown-item>
@@ -180,7 +180,7 @@ const sel = computed(() => store.selection)
         <el-icon v-if="isGroup(n)"><component :is="expanded.has(n.id) ? 'FolderOpened' : 'Folder'" /></el-icon>
         <template v-else>{{ ICONS[n.tag] ?? '◇' }}</template>
       </span>
-      <el-input v-if="editing === n.id" v-model="editName" size="small" autofocus @blur="finishRename" @keydown.enter="finishRename" @click.stop />
+      <el-input v-if="editing === n.id" v-model="editName" autofocus @blur="finishRename" @keydown.enter="finishRename" @click.stop />
       <span v-else class="lname">
         {{ n.name }}
         <span v-if="isGroup(n)" class="count">{{ n.children!.length }}</span>

@@ -74,7 +74,7 @@ const ALIGNS = [
 
 <template>
   <div class="fill-editor">
-    <el-radio-group :model-value="state.kind" size="small" class="kinds" @change="(k: any) => setKind(k)">
+    <el-radio-group :model-value="state.kind" class="kinds" @change="(k: any) => setKind(k)">
       <el-radio-button v-if="allowNone" value="none">无</el-radio-button>
       <el-radio-button value="solid">纯色</el-radio-button>
       <el-radio-button value="linear">线性</el-radio-button>
@@ -94,7 +94,7 @@ const ALIGNS = [
           <el-color-picker :model-value="c" show-alpha :predefine="PRESET" @change="(v: any) => setStop(i, v)" />
           <el-icon v-if="state.colors.length > 2" class="rm" @click="removeStop(i)"><Close /></el-icon>
         </div>
-        <el-button size="small" circle @click="addStop"><el-icon><Plus /></el-icon></el-button>
+        <el-button circle @click="addStop"><el-icon><Plus /></el-icon></el-button>
       </div>
       <div v-if="state.kind === 'linear'" class="row">
         <label>角度</label>
@@ -106,7 +106,7 @@ const ALIGNS = [
     <template v-if="state.kind === 'image'">
       <div class="img-row">
         <img v-if="state.url" :src="state.url" class="img-prev" />
-        <el-button size="small" @click="pickImage">替换图片</el-button>
+        <el-button @click="pickImage">替换图片</el-button>
       </div>
       <div class="row">
         <label>填充</label>
