@@ -797,6 +797,40 @@ export class PosterEditor {
     this.emit('change')
   }
 
+  /**
+   * 一键为本页元素依次添加进入动画（按从上到下、从左到右的顺序）。
+   * 跳过母版元素、锁定元素和铺满大半画板的背景图形。
+   */
+  animateAll(effect: string) {
+    const { width: W, height: H } = this.size
+    const list = (this.frame.children as IUI[]).filter((u) => {
+      if (u.visible === false || u.locked || (u as any).data?.master) return false
+      const b = u.getBounds('box', this.frame)
+      return b.width * b.height < W * H * 0.6
+    })
+    list.sort((a, b) => {
+      const ba = a.getBounds('box', this.frame), bb = b.getBounds('box', this.frame)
+      return Math.abs(ba.y - bb.y) > 20 ? ba.y - bb.y : ba.x - bb.x
+    })
+    list.forEach((u, i) => ((u as any).data = { ...((u as any).data ?? {}), anim: { effect, order: i + 1 } }))
+    this.commit()
+    this.emit('select')
+    this.emit('change')
+    return list.length
+  }
+
+  /** 清除本页全部动画 */
+  clearAnimations() {
+    for (const u of this.frame.children as IUI[]) {
+      if (!(u as any).data?.anim) continue
+      const data = { ...(u as any).data }
+      delete data.anim
+      ;(u as any).data = data
+    }
+    this.commit()
+    this.emit('change')
+  }
+
   /** 调整动画顺序：dir = -1 提前，1 推后 */
   moveAnimation(id: number, dir: -1 | 1) {
     const list = this.getAnimations()

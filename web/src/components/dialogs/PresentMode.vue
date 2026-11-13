@@ -167,7 +167,7 @@ onBeforeUnmount(() => {
     <div v-if="loading" class="loading">正在准备放映…</div>
     <template v-else-if="current">
       <div class="viewport" @click="next">
-        <Transition :name="transitionName">
+        <Transition :name="transitionName" appear>
           <SlideStage :key="index" :slide="current" :step="step" :instant="instant" class="stage" />
         </Transition>
       </div>

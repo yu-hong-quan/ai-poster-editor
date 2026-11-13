@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { getEditor, useEditorStore } from '@/stores/editor'
 import { PPT_THEMES, SLIDE_LAYOUTS, getTheme, type SlideLayout } from '@/core/ppt'
 import { ANIM_EFFECTS, TRANSITIONS } from '@/core/pptAnim'
@@ -10,6 +10,12 @@ const store = useEditorStore()
 /** 画布内容变化（layers 刷新）或切页时重新读取 */
 const transition = computed(() => (store.layers, store.currentPage, store.ready ? getEditor().transition : 'none'))
 const animations = computed(() => (store.layers, store.currentPage, store.ready ? getEditor().getAnimations() : []))
+/** 默认对全部页面生效；勾选「仅本页」时只改当前页 */
+const onlyThisPage = ref(false)
+function setTransition(v: string) {
+  if (onlyThisPage.value) getEditor().setTransition(v)
+  else store.applyTransitionToAll(v)
+}
 const effectLabel = (v: string) => ANIM_EFFECTS.find((a) => a.value === v)?.label ?? v
 const hasPageNumber = computed(() => store.master.some((m: any) => m.data?.pageNumber))
 
@@ -54,13 +60,14 @@ const SKETCH: Record<SlideLayout, string[]> = {
     </div>
 
     <div class="panel-section">
-      <div class="panel-title">切换效果 <span class="muted small">放映时进入本页</span></div>
+      <div class="panel-title">切换效果 <span class="muted small">放映翻页时播放</span></div>
       <div class="row">
-        <el-select :model-value="transition" style="flex: 1" @change="(v: any) => getEditor().setTransition(v)">
+        <el-select :model-value="transition" style="flex: 1" @change="setTransition">
           <el-option v-for="t in TRANSITIONS" :key="t.value" :label="t.label" :value="t.value" />
         </el-select>
-        <el-button @click="store.applyTransitionToAll(transition)">应用到全部</el-button>
+        <el-checkbox v-model="onlyThisPage">仅本页</el-checkbox>
       </div>
+      <p class="tip">默认应用到全部页面；勾选「仅本页」可单独设置当前页（进入这一页时播放）。</p>
     </div>
 
     <div class="panel-section">
@@ -75,6 +82,17 @@ const SKETCH: Record<SlideLayout, string[]> = {
         </div>
       </div>
       <p v-else class="tip">选中画布上的元素，在右侧属性面板「动画」中设置进入效果，放映时会依次点击出现。</p>
+      <div class="anim-quick">
+        <el-dropdown trigger="click" @command="(v: string) => getEditor().animateAll(v)">
+          <el-button size="small"><el-icon><MagicStick /></el-icon>&nbsp;一键添加本页动画</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="a in ANIM_EFFECTS" :key="a.value" :command="a.value">{{ a.label }}</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-button v-if="animations.length" size="small" @click="getEditor().clearAnimations()">清除本页动画</el-button>
+      </div>
     </div>
 
     <div class="panel-section">
@@ -167,6 +185,14 @@ const SKETCH: Record<SlideLayout, string[]> = {
 }
 .anim-item .el-button + .el-button {
   margin-left: 0;
+}
+.anim-quick {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.anim-quick .el-button {
+  margin: 0;
 }
 .master-btns {
   display: grid;

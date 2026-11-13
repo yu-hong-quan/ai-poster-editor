@@ -230,6 +230,7 @@ export const useEditorStore = defineStore('editor', () => {
     showPage(0)
     afterPageLoad()
     dirty.value = false
+    if (pageData.length > 1) setTimeout(() => refreshAllThumbs(), 300)
   }
 
   async function newDoc(type: DocType, width: number, height: number) {
@@ -338,20 +339,54 @@ export const useEditorStore = defineStore('editor', () => {
     if (withThumbs) setTimeout(() => refreshAllThumbs(), 300)
   }
 
-  async function refreshAllThumbs() {
-    if (!core) return
-    syncCurrentPage()
-    const origin = currentPage.value
-    for (let i = 0; i < pageData.length; i++) {
-      if (thumbs.value[pageData[i].id] && i !== origin) continue
-      currentPage.value = i
-      showPage(i)
-      await new Promise((r) => setTimeout(r, 120))
-      await updateThumb()
+  /**
+   * 离屏缩略图渲染器：在页面外的隐藏画布上逐页渲染缩略图，
+   * 不切换当前编辑的页面（不闪烁、不影响选中状态和撤销历史）。
+   */
+  let thumbRenderer: PosterEditor | null = null
+  let thumbRendering: Promise<void> | null = null
+
+  function getThumbRenderer() {
+    if (!thumbRenderer) {
+      const host = document.createElement('div')
+      host.setAttribute('aria-hidden', 'true')
+      Object.assign(host.style, { position: 'fixed', left: '-10000px', top: '0', width: '800px', height: '600px', pointerEvents: 'none', opacity: '0' })
+      document.body.appendChild(host)
+      thumbRenderer = new PosterEditor(host)
     }
-    currentPage.value = origin
-    showPage(origin)
-    afterPageLoad()
+    return thumbRenderer
+  }
+
+  /** 为缺少缩略图的页面生成缩略图（当前页直接用编辑器截图） */
+  function refreshAllThumbs() {
+    if (!core) return Promise.resolve()
+    if (thumbRendering) return thumbRendering
+    thumbRendering = (async () => {
+      try {
+        syncCurrentPage()
+        await updateThumb()
+        const r = getThumbRenderer()
+        // 页面数据可能在渲染过程中变化，按 id 逐个处理
+        for (const id of pageData.map((p) => p.id)) {
+          const page = pageData.find((p) => p.id === id)
+          if (!page || thumbs.value[id] || page.id === pageData[currentPage.value]?.id) continue
+          r.loadPage(page.json)
+          await new Promise((res) => setTimeout(res, 60))
+          await r.ensureWebFonts()
+          // 图片填充需要时间加载，稍等后再截图
+          await new Promise((res) => setTimeout(res, 120))
+          try {
+            const url = await r.exportThumb(160)
+            thumbs.value = { ...thumbs.value, [id]: url }
+          } catch {
+            /* 个别页面导出失败时跳过，切换到该页后会重新生成 */
+          }
+        }
+      } finally {
+        thumbRendering = null
+      }
+    })()
+    return thumbRendering
   }
 
   // ---------------------------------------------------------------- pages
