@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { getEditor, useEditorStore } from '@/stores/editor'
+import { AI_BETA_MESSAGE, getEditor, useEditorStore } from '@/stores/editor'
 import { FONT_FAMILIES } from '@/core/types'
 import { buildShadow, parseShadow } from '@/core/paint'
 import { aiApi } from '@/api'
@@ -78,6 +78,13 @@ const MASKS = [
 ] as const
 
 // ---- AI 改写
+/** AI 未开放：提示内测中，不打开改写面板 */
+function onPolishClick(e: MouseEvent) {
+  if (store.aiEnabled) return
+  e.stopPropagation()
+  ElMessage.info(store.aiConfig?.message || AI_BETA_MESSAGE)
+}
+
 const polish = reactive({ open: false, instruction: '更有吸引力', loading: false, options: [] as string[] })
 const INSTRUCTIONS = ['更有吸引力', '更简洁', '更正式', '更活泼有趣', '加点 emoji', '改成对仗句', '翻译成英文']
 async function doPolish() {
@@ -174,7 +181,7 @@ watch(
       <div class="panel-title">
         文字
         <el-popover v-model:visible="polish.open" placement="left" :width="300" trigger="click">
-          <template #reference><el-button text type="primary"><el-icon><MagicStick /></el-icon>&nbsp;AI 改写</el-button></template>
+          <template #reference><el-button text type="primary" @click.capture="onPolishClick"><el-icon><MagicStick /></el-icon>&nbsp;AI 改写</el-button></template>
           <div class="row">
             <el-select v-model="polish.instruction" filterable allow-create style="flex: 1">
               <el-option v-for="i in INSTRUCTIONS" :key="i" :label="i" :value="i" />

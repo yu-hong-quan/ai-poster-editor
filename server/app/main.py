@@ -1,4 +1,5 @@
 import mimetypes
+import re
 import sqlite3
 import time
 from contextlib import asynccontextmanager
@@ -15,6 +16,7 @@ from pydantic import BaseModel, Field
 from . import auth, config, db, grsai, prompts
 
 User = Depends(auth.current_user)  # 需要登录的接口统一使用
+AiUser = Depends(auth.ai_user)  # AI 接口：需要登录且 AI 已开放（或内测账号）
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -378,8 +380,10 @@ def delete_assets(body: AssetDelete, user: dict = User):
 # ======================= AI =======================
 
 @app.get("/api/ai/config")
-def ai_config():
+def ai_config(user: dict | None = Depends(auth.optional_user)):
     return {
+        "enabled": auth.ai_allowed(user),
+        "message": config.AI_BETA_MESSAGE,
         "configured": bool(config.GRSAI_API_KEY),
         "chatModel": config.GRSAI_CHAT_MODEL,
         "imageModel": config.GRSAI_IMAGE_MODEL,
@@ -394,7 +398,7 @@ class CopyIn(BaseModel):
 
 
 @app.post("/api/ai/copywriting")
-async def ai_copywriting(body: CopyIn, user: dict = User):
+async def ai_copywriting(body: CopyIn, user: dict = AiUser):
     user = f"主题：{body.topic}\n风格：{body.style or '不限'}\n补充信息：{body.extra or '无'}"
     data = await grsai.chat_json(prompts.COPYWRITING_SYSTEM, user, temperature=0.9)
     return {"variants": data.get("variants", []) if isinstance(data, dict) else data}
@@ -406,7 +410,7 @@ class PolishIn(BaseModel):
 
 
 @app.post("/api/ai/polish")
-async def ai_polish(body: PolishIn, user: dict = User):
+async def ai_polish(body: PolishIn, user: dict = AiUser):
     data = await grsai.chat_json(prompts.POLISH_SYSTEM, f"要求：{body.instruction}\n原文：{body.text}", temperature=0.9)
     return {"options": data.get("options", []) if isinstance(data, dict) else data}
 
@@ -416,7 +420,7 @@ class PaletteIn(BaseModel):
 
 
 @app.post("/api/ai/palette")
-async def ai_palette(body: PaletteIn, user: dict = User):
+async def ai_palette(body: PaletteIn, user: dict = AiUser):
     data = await grsai.chat_json(prompts.PALETTE_SYSTEM, f"主题/情绪：{body.topic}", temperature=0.9)
     return {"palettes": data.get("palettes", []) if isinstance(data, dict) else data}
 
@@ -431,7 +435,7 @@ class LayoutIn(BaseModel):
 
 
 @app.post("/api/ai/layout")
-async def ai_layout(body: LayoutIn, user: dict = User):
+async def ai_layout(body: LayoutIn, user: dict = AiUser):
     user = prompts.layout_user_prompt(body.topic, body.style, body.width, body.height, body.copyText, body.withImage)
     data = await grsai.chat_json(prompts.LAYOUT_SYSTEM, user, temperature=0.7)
     if not isinstance(data, dict) or not isinstance(data.get("elements"), list):
@@ -447,7 +451,7 @@ class PptIn(BaseModel):
 
 
 @app.post("/api/ai/ppt")
-async def ai_ppt(body: PptIn, user: dict = User):
+async def ai_ppt(body: PptIn, user: dict = AiUser):
     data = await grsai.chat_json(prompts.PPT_SYSTEM, prompts.ppt_user_prompt(body.topic, body.pages, body.audience, body.style), temperature=0.7)
     if not isinstance(data, dict) or not isinstance(data.get("slides"), list) or not data["slides"]:
         raise HTTPException(502, "模型返回的大纲不完整，请重试")
@@ -461,7 +465,7 @@ class FlowchartIn(BaseModel):
 
 
 @app.post("/api/ai/flowchart")
-async def ai_flowchart(body: FlowchartIn, user: dict = User):
+async def ai_flowchart(body: FlowchartIn, user: dict = AiUser):
     user = body.description if body.direction == "auto" else f"{body.description}\n布局方向：{body.direction}"
     data = await grsai.chat_json(prompts.flowchart_system(body.kind), user, temperature=0.5)
     if not isinstance(data, dict) or not isinstance(data.get("nodes"), list) or not data["nodes"]:
@@ -478,7 +482,7 @@ class ImagePromptIn(BaseModel):
 
 
 @app.post("/api/ai/image-prompt")
-async def ai_image_prompt(body: ImagePromptIn, user: dict = User):
+async def ai_image_prompt(body: ImagePromptIn, user: dict = AiUser):
     data = await grsai.chat_json(prompts.IMAGE_PROMPT_SYSTEM, body.text, temperature=0.7)
     return {"prompt": data.get("prompt", "") if isinstance(data, dict) else ""}
 
@@ -497,7 +501,7 @@ _task_owner: dict[str, str] = {}  # task_id -> user_id，只有发起者能查�
 
 
 @app.post("/api/ai/image")
-async def ai_image(body: ImageIn, user: dict = User):
+async def ai_image(body: ImageIn, user: dict = AiUser):
     model = body.model or config.GRSAI_IMAGE_MODEL
     if model not in config.GRSAI_IMAGE_MODELS:
         raise HTTPException(400, f"不支持的图片模型：{model}")
@@ -507,7 +511,7 @@ async def ai_image(body: ImageIn, user: dict = User):
 
 
 @app.get("/api/ai/image/{task_id}")
-async def ai_image_result(task_id: str, user: dict = User):
+async def ai_image_result(task_id: str, user: dict = AiUser):
     if _task_owner.get(task_id) != user["id"]:
         raise HTTPException(404, "任务不存在")
     if task_id in _done_tasks:
@@ -537,6 +541,28 @@ async def ai_image_result(task_id: str, user: dict = User):
             result["error"] = "内容违规，请修改提示词"
         _done_tasks[task_id] = result
     return result
+
+
+# ======================= 访问统计 =======================
+
+_BOT_RE = re.compile(r"bot|spider|crawl|slurp|curl|wget|python-requests|httpclient|headless|monitor", re.I)
+
+
+class VisitIn(BaseModel):
+    visitor: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+@app.post("/api/stats/visit")
+def stats_visit(body: VisitIn, request: Request):
+    """前端每次打开页面上报一次；爬虫和监控请求不计入"""
+    if not _BOT_RE.search(request.headers.get("user-agent", "")):
+        db.record_visit(body.visitor)
+    return {"ok": True}
+
+
+@app.get("/api/stats")
+def stats():
+    return db.visit_stats()
 
 
 @app.get("/api/health")

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { statsApi, type SiteStats } from '@/api'
+import { formatCount } from '@/core/visitor'
 import { ElMessage } from 'element-plus'
 import BrandLogo from '../BrandLogo.vue'
 import { APP_NAME, APP_NAME_EN, APP_SLOGAN, APP_VERSION, CONTACTS, COPYRIGHT_NOTICE, FEATURES } from '@/config/about'
@@ -8,6 +10,21 @@ const visible = defineModel<boolean>({ required: true })
 /** 只显示已填写的联系方式 */
 const contacts = computed(() => CONTACTS.filter((c) => c.value))
 const year = new Date().getFullYear()
+
+/** 网站访问统计：打开弹窗时读取 */
+const stats = ref<SiteStats | null>(null)
+watch(visible, (v) => v && statsApi.get().then((s) => (stats.value = s)).catch(() => {}), { immediate: true })
+const maxPv = computed(() => Math.max(1, ...(stats.value?.recent.map((d) => d.pv) ?? [1])))
+const tiles = computed(() =>
+  stats.value
+    ? [
+        { label: '累计访问', value: stats.value.totalPv },
+        { label: '累计访客', value: stats.value.totalUv },
+        { label: '今日访问', value: stats.value.todayPv },
+        { label: '注册用户', value: stats.value.users },
+      ]
+    : [],
+)
 
 async function copy(text: string) {
   try {
@@ -44,6 +61,23 @@ async function copy(text: string) {
         </div>
       </div>
     </div>
+
+    <template v-if="stats">
+      <div class="section-title">网站数据</div>
+      <div class="tiles">
+        <div v-for="t in tiles" :key="t.label" class="tile">
+          <b>{{ formatCount(t.value) }}</b>
+          <span>{{ t.label }}</span>
+        </div>
+      </div>
+      <div class="trend" title="近 7 天访问量">
+        <div v-for="d in stats.recent" :key="d.day" class="bar-col" :title="`${d.day}：访问 ${d.pv} 次，访客 ${d.uv} 人`">
+          <span class="num">{{ d.pv }}</span>
+          <i class="bar" :style="{ height: Math.max(3, (d.pv / maxPv) * 56) + 'px' }"></i>
+          <span class="day">{{ d.day.slice(5).replace('-', '/') }}</span>
+        </div>
+      </div>
+    </template>
 
     <template v-if="contacts.length">
     <div class="section-title">联系作者</div>
@@ -130,6 +164,62 @@ async function copy(text: string) {
 }
 .feature .muted {
   font-size: 12px;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.tile {
+  padding: 10px 6px;
+  border-radius: 10px;
+  background: var(--hover);
+  text-align: center;
+}
+.tile b {
+  display: block;
+  font-size: 20px;
+  color: var(--text);
+}
+.tile span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.trend {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 100px;
+  margin-top: 10px;
+  padding: 8px 10px 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.bar-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 100%;
+}
+.bar {
+  width: 70%;
+  max-width: 28px;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, #7dd3fc, var(--primary));
+}
+.bar-col:last-child .bar {
+  background: var(--primary);
+}
+.num {
+  font-size: 11px;
+  color: var(--label);
+}
+.day {
+  font-size: 11px;
+  color: var(--muted);
 }
 .contacts {
   border: 1px solid var(--border);

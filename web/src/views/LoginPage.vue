@@ -7,6 +7,8 @@ import LoginShowcase from '@/components/auth/LoginShowcase.vue'
 import { useAuthStore } from '@/stores/auth'
 import { ApiError, type AccountType } from '@/api'
 import { APP_NAME, APP_NAME_EN } from '@/config/about'
+import { statsApi, type SiteStats } from '@/api'
+import { formatCount } from '@/core/visitor'
 
 const auth = useAuthStore()
 const mode = computed<'login' | 'register'>(() => (auth.route === 'register' ? 'register' : 'login'))
@@ -16,6 +18,8 @@ const form = reactive({ phone: '', email: '', password: '', confirm: '' })
 const submitting = ref(false)
 const showCaptcha = ref(false)
 const year = new Date().getFullYear()
+const stats = ref<SiteStats | null>(null)
+statsApi.get().then((s) => (stats.value = s)).catch(() => {})
 
 const PHONE_RE = /^1[3-9]\d{9}$/
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/
@@ -130,7 +134,12 @@ async function onVerified(ticket: string) {
         <li><el-icon><CircleCheck /></el-icon>专业级编辑</li>
         <li><el-icon><CircleCheck /></el-icon>多格式导出</li>
       </ul>
-      <footer class="copy">© {{ year }} {{ APP_NAME }} {{ APP_NAME_EN }}</footer>
+      <footer class="copy">
+        © {{ year }} {{ APP_NAME }} {{ APP_NAME_EN }}
+        <template v-if="stats">
+          <span class="dot">·</span>累计访问 {{ formatCount(stats.totalPv) }} 次<span class="dot">·</span>{{ formatCount(stats.users) }} 位创作者
+        </template>
+      </footer>
     </aside>
 
     <!-- 右侧表单区 -->
@@ -339,6 +348,9 @@ async function onVerified(ticket: string) {
 }
 .features .el-icon {
   color: #7dd3fc;
+}
+.copy .dot {
+  margin: 0 8px;
 }
 .copy {
   margin-top: 22px;

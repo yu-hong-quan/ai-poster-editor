@@ -9,6 +9,7 @@ import TextPanel from './panels/TextPanel.vue'
 import ShapePanel from './panels/ShapePanel.vue'
 import ImagePanel from './panels/ImagePanel.vue'
 import AiPanel from './panels/AiPanel.vue'
+import AiBetaPanel from './panels/AiBetaPanel.vue'
 import PptAiPanel from './panels/PptAiPanel.vue'
 import FlowAiPanel from './panels/FlowAiPanel.vue'
 import PptPanel from './panels/PptPanel.vue'
@@ -62,7 +63,8 @@ watch(
     <!-- 切换账号后重新挂载面板，重新加载该账号的模板 / 素材 -->
     <section v-show="store.leftTab" :key="auth.user?.id ?? 'guest'" class="content scroll-y" :class="{ floating: store.compact }">
       <template v-if="store.leftTab === 'ai'">
-        <AiPanel v-if="store.docType === 'poster'" />
+        <AiBetaPanel v-if="!store.aiEnabled" />
+        <AiPanel v-else-if="store.docType === 'poster'" />
         <PptAiPanel v-else-if="store.docType === 'ppt'" />
         <FlowAiPanel v-else />
       </template>

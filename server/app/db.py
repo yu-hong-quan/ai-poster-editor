@@ -27,6 +27,17 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at REAL NOT NULL,
     expires_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS visit_log (
+    day TEXT NOT NULL,               -- YYYY-MM-DD（服务器时区）
+    visitor TEXT NOT NULL,           -- 浏览器生成的匿名访客 ID
+    first_at REAL NOT NULL,
+    last_at REAL NOT NULL,
+    PRIMARY KEY (day, visitor)
+);
+CREATE TABLE IF NOT EXISTS daily_pv (
+    day TEXT PRIMARY KEY,
+    pv INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS posters (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
@@ -165,6 +176,48 @@ def user_stats(uid: str) -> dict:
         assets = c.execute("SELECT COUNT(*) FROM assets WHERE user_id=?", (uid,)).fetchone()[0]
         templates = c.execute("SELECT COUNT(*) FROM templates WHERE user_id=?", (uid,)).fetchone()[0]
     return {"works": sum(works.values()), "worksByType": works, "assets": assets, "templates": templates}
+
+
+# ---------- 访问统计 ----------
+
+PV_GAP = 30 * 60  # 同一访客 30 分钟内重复打开 / 刷新只算一次浏览
+
+
+def record_visit(visitor: str) -> None:
+    now = time.time()
+    day = time.strftime("%Y-%m-%d", time.localtime(now))
+    with conn() as c:
+        r = c.execute("SELECT last_at FROM visit_log WHERE day=? AND visitor=?", (day, visitor)).fetchone()
+        if r is None:
+            c.execute("INSERT INTO visit_log (day, visitor, first_at, last_at) VALUES (?,?,?,?)", (day, visitor, now, now))
+            count = True
+        else:
+            count = now - r["last_at"] >= PV_GAP
+            c.execute("UPDATE visit_log SET last_at=? WHERE day=? AND visitor=?", (now, day, visitor))
+        if count:
+            c.execute("INSERT INTO daily_pv (day, pv) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET pv = pv + 1", (day,))
+
+
+def visit_stats(days: int = 7) -> dict:
+    today = time.strftime("%Y-%m-%d")
+    with conn() as c:
+        total_pv = c.execute("SELECT COALESCE(SUM(pv), 0) FROM daily_pv").fetchone()[0]
+        total_uv = c.execute("SELECT COUNT(DISTINCT visitor) FROM visit_log").fetchone()[0]
+        pv = dict(c.execute("SELECT day, pv FROM daily_pv ORDER BY day DESC LIMIT ?", (days,)).fetchall())
+        uv = dict(c.execute("SELECT day, COUNT(*) FROM visit_log GROUP BY day ORDER BY day DESC LIMIT ?", (days,)).fetchall())
+        users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+    recent = []
+    for i in range(days - 1, -1, -1):
+        d = time.strftime("%Y-%m-%d", time.localtime(time.time() - i * 86400))
+        recent.append({"day": d, "pv": pv.get(d, 0), "uv": uv.get(d, 0)})
+    return {
+        "totalPv": total_pv,
+        "totalUv": total_uv,
+        "todayPv": pv.get(today, 0),
+        "todayUv": uv.get(today, 0),
+        "users": users,
+        "recent": recent,
+    }
 
 
 # ---------- 会话 ----------

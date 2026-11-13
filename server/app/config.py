@@ -25,6 +25,12 @@ GRSAI_IMAGE_MODELS = [
 if GRSAI_IMAGE_MODEL not in GRSAI_IMAGE_MODELS:
     GRSAI_IMAGE_MODELS.insert(0, GRSAI_IMAGE_MODEL)
 
+# AI 功能开关：未开放时所有 AI 接口返回“内测中”提示。
+# AI_BETA_ACCOUNTS 为内测账号（手机号或邮箱，逗号分隔），即使总开关关闭，这些账号也能使用 AI。
+AI_ENABLED = os.getenv("AI_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
+AI_BETA_ACCOUNTS = {a.strip().lower() for a in os.getenv("AI_BETA_ACCOUNTS", "").split(",") if a.strip()}
+AI_BETA_MESSAGE = "AI 功能还在内测中，敬请期待！"
+
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024

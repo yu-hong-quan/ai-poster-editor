@@ -14,18 +14,26 @@ import LoginPage from './views/LoginPage.vue'
 import LoginPrompt from './components/auth/LoginPrompt.vue'
 import { useAuthStore } from './stores/auth'
 import { installGuestGuard } from './composables/guestGuard'
+import { reportVisit } from './core/visitor'
 
 const store = useEditorStore()
 const auth = useAuthStore()
 const unbind = ref<() => void>()
 
 auth.init()
+reportVisit()
 // 未登录：设计页只读，任何操作都会弹出登录提示
 const uninstallGuard = installGuestGuard({
   active: () => !auth.loggedIn && auth.route === 'home',
   onBlocked: () => auth.promptLogin(),
   canvasPanAllowed: () => store.handMode,
 })
+
+// AI 是否开放与账号有关（内测名单），登录 / 退出后重新读取
+watch(
+  () => auth.user?.id,
+  () => store.ready && store.loadAiConfig(),
+)
 
 // 已登录时访问登录 / 注册页，直接回到设计页
 watch(

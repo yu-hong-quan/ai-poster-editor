@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+
 import { computed, ref, shallowRef } from 'vue'
 import { ElMessage } from 'element-plus'
 import { PosterEditor, blankPage } from '@/core/editor'
@@ -8,6 +9,9 @@ import { DOC_TYPES } from '@/core/docTypes'
 import { getThemeMode, isDark, saveThemeMode, watchSystemTheme, type ThemeMode } from '@/core/theme'
 import { applyThemeToJson, buildSlide, getTheme, slidesToPages, type SlideContent, type SlideLayout } from '@/core/ppt'
 import { aiApi, posterApi, templateApi, uploadFile, type AiConfig } from '@/api'
+
+/** AI 未开放时的统一提示 */
+export const AI_BETA_MESSAGE = 'AI 功能还在内测中，敬请期待！'
 
 const DRAFT_KEY = 'ai-poster-editor:draft'
 
@@ -90,6 +94,8 @@ export const useEditorStore = defineStore('editor', () => {
   const saving = ref(false)
   const fonts = ref<CustomFont[]>([])
   const aiConfig = ref<AiConfig | null>(null)
+  /** AI 是否可用；配置未加载完时视为不可用 */
+  const aiEnabled = computed(() => !!aiConfig.value?.enabled)
   const leftTab = ref('templates')
   /** 模板列表变化时自增，通知模板面板刷新 */
   const templatesVersion = ref(0)
@@ -148,11 +154,15 @@ export const useEditorStore = defineStore('editor', () => {
       await newDoc('poster', 1080, 1920)
     }
     ready.value = true
+    loadAiConfig()
+  }
 
-    aiApi
+  /** 读取 AI 配置（是否开放与当前账号有关，登录 / 退出后需重新读取） */
+  function loadAiConfig() {
+    return aiApi
       .config()
       .then((c) => (aiConfig.value = c))
-      .catch(() => (aiConfig.value = { configured: false, chatModel: '', imageModel: '', imageModels: [] }))
+      .catch(() => (aiConfig.value = { enabled: false, message: AI_BETA_MESSAGE, configured: false, chatModel: '', imageModel: '', imageModels: [] }))
   }
 
   // ---------------------------------------------------------------- 画布全屏
@@ -539,6 +549,8 @@ export const useEditorStore = defineStore('editor', () => {
     saving,
     fonts,
     aiConfig,
+    loadAiConfig,
+    aiEnabled,
     leftTab,
     templatesVersion,
     init,

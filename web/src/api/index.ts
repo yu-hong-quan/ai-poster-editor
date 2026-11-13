@@ -196,9 +196,28 @@ export const assetApi = {
   remove: (urls: string[]) => post<{ deleted: number }>('/api/assets/delete', { urls }),
 }
 
+// ---------- 访问统计 ----------
+
+export interface SiteStats {
+  totalPv: number
+  totalUv: number
+  todayPv: number
+  todayUv: number
+  users: number
+  recent: { day: string; pv: number; uv: number }[]
+}
+
+export const statsApi = {
+  visit: (visitor: string) => post<{ ok: boolean }>('/api/stats/visit', { visitor }),
+  get: () => request<SiteStats>('/api/stats'),
+}
+
 // ---------- AI ----------
 
 export interface AiConfig {
+  /** AI 是否对当前用户开放（未开放时显示内测提示） */
+  enabled: boolean
+  message: string
   configured: boolean
   chatModel: string
   imageModel: string

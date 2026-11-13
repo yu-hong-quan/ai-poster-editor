@@ -23,7 +23,7 @@ import time
 from fastapi import Header, HTTPException
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-from . import db
+from . import config, db
 
 TOKEN_TTL = 30 * 24 * 3600  # 登录有效期 30 天
 PBKDF2_ROUNDS = 200_000
@@ -83,6 +83,29 @@ def current_user(authorization: str | None = Header(default=None)) -> dict:
     user = db.session_user(_token_hash(token)) if token else None
     if not user:
         raise HTTPException(401, "请先登录")
+    return user
+
+
+def optional_user(authorization: str | None = Header(default=None)) -> dict | None:
+    """FastAPI 依赖：已登录返回用户，未登录返回 None（不报错）"""
+    token = _bearer(authorization)
+    return db.session_user(_token_hash(token)) if token else None
+
+
+def ai_allowed(user: dict | None) -> bool:
+    """AI 是否对该用户开放：总开关打开，或账号在内测名单中"""
+    if config.AI_ENABLED:
+        return True
+    if not user:
+        return False
+    return any((user.get(k) or "").lower() in config.AI_BETA_ACCOUNTS for k in ("phone", "email"))
+
+
+def ai_user(authorization: str | None = Header(default=None)) -> dict:
+    """FastAPI 依赖：要求已登录且 AI 对其开放"""
+    user = current_user(authorization)
+    if not ai_allowed(user):
+        raise HTTPException(403, config.AI_BETA_MESSAGE)
     return user
 
 
