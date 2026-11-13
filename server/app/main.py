@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, config, db, grsai, prompts
+from . import auth, config, db, grsai, nicknames, prompts
 
 User = Depends(auth.current_user)  # 需要登录的接口统一使用
 AiUser = Depends(auth.ai_user)  # AI 接口：需要登录且 AI 已开放（或内测账号）
@@ -95,7 +95,7 @@ def register(body: RegisterIn):
     auth.consume_ticket(body.ticket)
     if db.find_user(field, account):
         raise HTTPException(409, "该手机号已注册，请直接登录" if field == "phone" else "该邮箱已注册，请直接登录")
-    nickname = body.nickname.strip() or (f"绘境用户{account[-4:]}" if field == "phone" else account.split("@")[0][:16])
+    nickname = body.nickname.strip() or nicknames.random_nickname()
     try:
         user = db.create_user(field, account, auth.hash_password(body.password), nickname)
     except db.IntegrityError:  # 并发注册同一账号

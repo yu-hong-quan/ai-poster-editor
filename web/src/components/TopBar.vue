@@ -148,6 +148,7 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
         <el-button @click="onOpenList"><el-icon><FolderOpened /></el-icon><span class="btn-text">&nbsp;我的作品</span></el-button>
         <el-button :loading="store.saving" @click="store.save()"><el-icon><Finished /></el-icon><span class="btn-text">&nbsp;保存</span></el-button>
       </template>
+      <el-button v-if="auth.loggedIn" title="生成链接，别人可在线查看这个作品" @click="showShare = true"><el-icon><Share /></el-icon><span class="btn-text">&nbsp;分享</span></el-button>
       <el-button v-if="store.docType === 'ppt'" class="guest-allow" @click="store.presenting = true"><el-icon><VideoPlay /></el-icon><span class="btn-text">&nbsp;放映</span></el-button>
       <el-button v-if="auth.loggedIn" type="primary" @click="showExport = true"><el-icon><Download /></el-icon><span class="btn-text">&nbsp;导出</span></el-button>
     </div>
