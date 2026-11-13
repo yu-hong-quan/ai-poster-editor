@@ -30,6 +30,10 @@ function fmt(t?: number | null) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
+function fmtDate(t?: number | null) {
+  return fmt(t).slice(0, 10)
+}
+
 function startEdit() {
   nickDraft.value = u.value?.nickname ?? ''
   editing.value = true
@@ -96,30 +100,34 @@ async function logout() {
 <template>
   <el-dialog v-model="visible" width="min(460px, 92vw)" class="user-dialog guest-allow" append-to-body :show-close="true">
     <template v-if="u">
-      <div class="cover"></div>
-      <div class="head">
+      <!-- 头部：浅色渐变卡片，头像在左，昵称 / 账号 / 注册时间在右 -->
+      <div class="hero">
+        <div class="hero-bg" aria-hidden="true"><i class="b1"></i><i class="b2"></i></div>
         <button class="avatar-btn" title="更换头像" :disabled="uploading" @click="fileInput?.click()">
-          <UserAvatar :src="u.avatar" :name="u.nickname" :size="88" />
+          <UserAvatar :src="u.avatar" :name="u.nickname" :size="76" />
           <span class="cam"><el-icon v-if="uploading" class="is-loading"><Loading /></el-icon><el-icon v-else><Camera /></el-icon></span>
         </button>
         <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden @change="onFile" />
 
-        <div v-if="!editing" class="nick">
-          <span class="nick-text">{{ u.nickname }}</span>
-          <el-button text circle title="修改昵称" @click="startEdit"><el-icon><EditPen /></el-icon></el-button>
+        <div class="who">
+          <div v-if="!editing" class="nick">
+            <span class="nick-text" :title="u.nickname">{{ u.nickname }}</span>
+            <el-button text circle size="small" title="修改昵称" @click="startEdit"><el-icon><EditPen /></el-icon></el-button>
+          </div>
+          <div v-else class="nick-edit">
+            <el-input v-model="nickDraft" maxlength="20" show-word-limit placeholder="输入新昵称" autofocus @keyup.enter="saveNick" @keyup.esc="editing = false" />
+            <el-button type="primary" :loading="savingNick" @click="saveNick">保存</el-button>
+            <el-button @click="editing = false">取消</el-button>
+          </div>
+          <div class="account"><el-icon><component :is="u.phone ? 'Iphone' : 'Message'" /></el-icon>{{ maskAccount(u) }}</div>
+          <div class="since">{{ fmtDate(u.created_at) }} 加入绘境</div>
         </div>
-        <div v-else class="nick-edit">
-          <el-input v-model="nickDraft" maxlength="20" show-word-limit placeholder="输入新昵称" autofocus @keyup.enter="saveNick" @keyup.esc="editing = false" />
-          <el-button type="primary" :loading="savingNick" @click="saveNick">保存</el-button>
-          <el-button @click="editing = false">取消</el-button>
-        </div>
-        <div class="account">{{ maskAccount(u) }}</div>
       </div>
 
       <div class="stats">
-        <div><b>{{ u.stats.works }}</b><span>作品</span></div>
-        <div><b>{{ u.stats.assets }}</b><span>素材</span></div>
-        <div><b>{{ u.stats.templates }}</b><span>我的模板</span></div>
+        <div class="stat"><span class="ico c1"><el-icon><Picture /></el-icon></span><b>{{ u.stats.works }}</b><span class="lbl">作品</span></div>
+        <div class="stat"><span class="ico c2"><el-icon><FolderOpened /></el-icon></span><b>{{ u.stats.assets }}</b><span class="lbl">素材</span></div>
+        <div class="stat"><span class="ico c3"><el-icon><Collection /></el-icon></span><b>{{ u.stats.templates }}</b><span class="lbl">我的模板</span></div>
       </div>
 
       <div class="info">
@@ -158,50 +166,77 @@ async function logout() {
 
 <style>
 /* 弹窗被传送到 body，头部样式需非 scoped */
-.user-dialog {
-  overflow: hidden;
-}
 .user-dialog .el-dialog__header {
   padding: 0;
+  height: 0;
 }
 .user-dialog .el-dialog__headerbtn {
-  z-index: 2;
-}
-.user-dialog .el-dialog__headerbtn .el-dialog__close {
-  color: rgba(255, 255, 255, 0.85);
-}
-.user-dialog .el-dialog__headerbtn:hover .el-dialog__close {
-  color: #fff;
+  z-index: 3;
 }
 </style>
 
 <style scoped>
-.cover {
-  height: 92px;
-  margin: calc(-1 * var(--el-dialog-padding-primary, 16px)) calc(-1 * var(--el-dialog-padding-primary, 16px)) 0;
-  background: linear-gradient(120deg, #0b1533, #2f5bea 60%, #60a5fa);
-}
-.head {
+.hero {
+  position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  margin-top: -48px;
+  gap: 18px;
+  padding: 22px 20px;
+  margin-top: 22px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(79, 124, 255, 0.12), rgba(96, 165, 250, 0.06) 55%, rgba(34, 211, 238, 0.08));
+  border: 1px solid rgba(79, 124, 255, 0.16);
+}
+/* 装饰：两团柔和的光晕 + 点阵 */
+.hero-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(79, 124, 255, 0.18) 1px, transparent 1px);
+  background-size: 14px 14px;
+  mask-image: linear-gradient(90deg, transparent 35%, #000 100%);
+}
+.hero-bg i {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(26px);
+}
+.hero-bg .b1 {
+  width: 140px;
+  height: 140px;
+  right: -30px;
+  top: -50px;
+  background: rgba(79, 124, 255, 0.35);
+}
+.hero-bg .b2 {
+  width: 110px;
+  height: 110px;
+  right: 90px;
+  bottom: -60px;
+  background: rgba(34, 211, 238, 0.28);
 }
 .avatar-btn {
   position: relative;
+  flex-shrink: 0;
   padding: 0;
-  border: 4px solid var(--panel);
+  border: 3px solid var(--panel);
   border-radius: 50%;
   background: var(--panel);
   cursor: pointer;
   line-height: 0;
+  box-shadow: 0 8px 22px rgba(79, 124, 255, 0.22);
+  transition: transform 0.2s;
+}
+.avatar-btn:hover {
+  transform: translateY(-2px);
 }
 .cam {
   position: absolute;
-  right: -2px;
-  bottom: -2px;
-  width: 28px;
-  height: 28px;
+  right: -4px;
+  bottom: -4px;
+  width: 26px;
+  height: 26px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -209,60 +244,96 @@ async function logout() {
   border: 2px solid var(--panel);
   background: var(--primary);
   color: #fff;
-  font-size: 14px;
+  font-size: 13px;
 }
-.avatar-btn:hover .cam {
-  transform: scale(1.1);
+.who {
+  position: relative;
+  flex: 1;
+  min-width: 0;
 }
 .nick {
   display: flex;
   align-items: center;
   gap: 2px;
-  margin-top: 10px;
 }
 .nick-text {
   font-size: 20px;
   font-weight: 700;
   color: var(--text);
-  max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.nick-edit {
-  display: flex;
-  gap: 8px;
-  width: 100%;
-  margin-top: 12px;
-}
-.nick-edit .el-button + .el-button {
-  margin-left: 0;
-}
 .account {
-  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
   font-size: 13px;
+  color: var(--label);
+}
+.account .el-icon {
+  color: var(--primary);
+}
+.since {
+  margin-top: 4px;
+  font-size: 12px;
   color: var(--muted);
 }
 .stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  margin: 20px 0 16px;
-  padding: 14px 0;
+  gap: 10px;
+  margin: 14px 0 16px;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 0 10px;
   border-radius: 12px;
-  background: var(--hover);
-  text-align: center;
+  border: 1px solid var(--border);
+  background: var(--panel);
 }
-.stats div + div {
-  border-left: 1px solid var(--border);
-}
-.stats b {
-  display: block;
+.stat b {
   font-size: 22px;
+  line-height: 1.2;
   color: var(--text);
 }
-.stats span {
+.stat .lbl {
   font-size: 12px;
   color: var(--muted);
+}
+.ico {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  margin-bottom: 4px;
+  font-size: 16px;
+}
+.ico.c1 {
+  color: #4f7cff;
+  background: rgba(79, 124, 255, 0.12);
+}
+.ico.c2 {
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+}
+.ico.c3 {
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.14);
+}
+.nick-edit {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+.nick-edit .el-button + .el-button {
+  margin-left: 0;
 }
 .info {
   border: 1px solid var(--border);
