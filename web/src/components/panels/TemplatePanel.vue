@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { BUILTIN_TEMPLATES, templateToDoc, type BuiltinTemplate } from '@/core/templates'
+import { templateToDoc, type BuiltinTemplate } from '@/core/templates'
+import { ALL_TEMPLATES as BUILTIN_TEMPLATES } from '@/core/templatesMore'
 import { templateApi, type TemplateRecord } from '@/api'
-import { useEditorStore } from '@/stores/editor'
+import { getEditor, useEditorStore } from '@/stores/editor'
+import { PPT_DECKS, deckToDoc, type PptDeck } from '@/core/pptTemplates'
+import { getTheme } from '@/core/ppt'
+import { FLOW_EXAMPLES } from '@/core/flowExamples'
 import type { PosterDoc } from '@/core/types'
 
 const store = useEditorStore()
@@ -48,6 +52,19 @@ async function apply(doc: PosterDoc, name: string) {
 }
 
 const useBuiltin = (t: BuiltinTemplate) => apply(templateToDoc(t), t.title)
+const useDeck = (d: PptDeck) => apply(deckToDoc(d), d.title)
+
+async function useFlow(ex: (typeof FLOW_EXAMPLES)[number]) {
+  if (getEditor().frame.children.length) {
+    try {
+      await ElMessageBox.confirm(`使用模板「${ex.name}」会替换当前页内容（可撤销），继续吗？`, '使用模板', { type: 'info' })
+    } catch {
+      return
+    }
+  }
+  getEditor().flow.buildFromSpec(ex.spec, { replace: true })
+  if (store.title.startsWith('未命名')) store.title = ex.name
+}
 const useMine = (t: TemplateRecord) => apply(t.data, t.title)
 
 // ---------------- 我的模板管理
@@ -145,12 +162,31 @@ async function dissolveCategory(name: string) {
         </div>
       </div>
     </div>
-    <div v-if="store.docType !== 'poster'" class="panel-section">
-      <el-empty v-if="!mineOfType.length" :image-size="60" description="还没有保存过模板" />
-      <p class="tip">
-        {{ store.docType === 'ppt' ? '内置版式和主题在左侧「版式」面板。' : '内置示例（审批流程、污水处理、精馏工段等）在左侧「图形」面板底部。' }}
-        可通过「文件 → 保存为模板」把当前设计保存为{{ store.docDef.label }}模板。
-      </p>
+    <!-- PPT：整套演示文稿模板 -->
+    <div v-if="store.docType === 'ppt'" class="panel-section">
+      <div class="panel-title">内置 PPT 模板 <span class="muted">{{ PPT_DECKS.length }} 套</span></div>
+      <div class="deck" v-for="d in PPT_DECKS" :key="d.id" @click="useDeck(d)">
+        <div class="deck-thumb" :style="{ background: getTheme(d.theme).preview }">
+          <span>{{ d.slides[0].title }}</span>
+        </div>
+        <div class="deck-meta">
+          <b>{{ d.title }}</b>
+          <span class="muted">{{ d.desc }}</span>
+        </div>
+      </div>
+      <p class="tip">也可以在「版式」面板逐页添加，或用「AI」根据主题生成整套 PPT。</p>
+    </div>
+    <!-- 流程图：示例模板 -->
+    <div v-if="store.docType === 'flowchart'" class="panel-section">
+      <div class="panel-title">内置流程图模板 <span class="muted">{{ FLOW_EXAMPLES.length }} 个</span></div>
+      <div v-for="ex in FLOW_EXAMPLES" :key="ex.name" class="flow-tpl" @click="useFlow(ex)">
+        <el-icon :size="18"><component :is="ex.spec.kind === 'industrial' ? 'Operation' : 'Share'" /></el-icon>
+        <span class="ft-name">{{ ex.name }}</span>
+        <el-tag size="small" :type="ex.spec.kind === 'industrial' ? 'warning' : 'primary'" effect="plain">{{ ex.desc }}</el-tag>
+      </div>
+    </div>
+    <div v-if="store.docType !== 'poster' && !mineOfType.length" class="panel-section">
+      <p class="tip">可通过「文件 → 保存为模板」把当前设计保存为{{ store.docDef.label }}模板，保存后显示在这里。</p>
     </div>
     <div v-if="store.docType === 'poster'" class="panel-section">
       <div class="panel-title">内置模板</div>
@@ -243,5 +279,59 @@ async function dissolveCategory(name: string) {
   padding: 3px;
   width: 22px;
   height: 22px;
+}
+.deck {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.deck:hover {
+  border-color: var(--primary);
+}
+.deck-thumb {
+  width: 120px;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  flex-shrink: 0;
+}
+.deck-thumb span {
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.deck-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.flow-tpl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: var(--hover);
+  cursor: pointer;
+  color: var(--text);
+}
+.flow-tpl:hover {
+  background: var(--active-strong);
+}
+.flow-tpl .el-icon {
+  color: var(--primary);
+}
+.ft-name {
+  flex: 1;
 }
 </style>

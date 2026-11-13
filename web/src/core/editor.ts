@@ -1,8 +1,11 @@
-import { App, Frame, UI, Group, RenderEvent, EditorEvent, EditorScaleEvent, PointerEvent, type IUI, type IUIInputData } from 'leafer-editor'
+import { App, Frame, UI, Group, RenderEvent, ResizeEvent, EditorEvent, EditorScaleEvent, PointerEvent, type IUI, type IUIInputData } from 'leafer-editor'
 import { History } from './history'
 import { isCoarsePointer } from './gestures'
 import { Snapper } from './snap'
 import { build3DShadow, type Text3D, type Text3DPreset } from './text3d'
+import { EXTRA_SHAPE_MAP, NATIVE_SHAPES } from './shapeLib'
+import { ICONS } from './iconLib'
+import type { Composite } from './decorLib'
 import { FlowManager, flowNodeData, isConnector, isFlowNode, labelOf, labelPosOf, shapeOf } from './flow'
 import { imageFill, parseFill, luminance } from './paint'
 import type { LayerNode, SelectionInfo } from './types'
@@ -37,6 +40,34 @@ export const isGroupTag = (tag: string) => tag === 'Group' || tag === 'Box'
 function isImageFill(fill: any) {
   if (Array.isArray(fill)) return fill.some((f) => f?.type === 'image')
   return fill?.type === 'image'
+}
+
+/** 组合素材的子元素也需可编辑，否则解散分组后无法在画布上点选 */
+function markEditable(list: any[]) {
+  for (const el of list) {
+    el.editable = true
+    if (el.children) markEditable(el.children)
+  }
+}
+
+/**
+ * 深色背景上的组合素材：把深色 / 灰色文字换成白色 / 浅灰，保证可读。
+ * 只处理纯色字（渐变字和彩色强调字保持不变）。
+ */
+function adaptTextForDark(list: any[]) {
+  for (const el of list) {
+    if (el.children) adaptTextForDark(el.children)
+    if (el.tag !== 'Text' || typeof el.fill !== 'string' || !/^#[0-9a-f]{6}$/i.test(el.fill)) continue
+    const n = parseInt(el.fill.slice(1), 16)
+    const r = (n >> 16) & 255,
+      g = (n >> 8) & 255,
+      b = n & 255
+    const isGray = Math.max(r, g, b) - Math.min(r, g, b) < 24
+    if (!isGray) continue
+    const l = luminance(el.fill)
+    if (l < 0.35) el.fill = '#ffffff'
+    else if (l < 0.75) el.fill = 'rgba(255,255,255,0.72)'
+  }
 }
 
 /** 读取图片原始尺寸 */
@@ -103,6 +134,13 @@ export class PosterEditor {
     this.app.editor.on(EditorScaleEvent.SCALE, () => this.selected.forEach((u) => isFlowNode(u) && this.flow.syncNode(u)))
     this.app.on(PointerEvent.TAP, (e: PointerEvent) => this.onConnectTap(e))
     this.app.tree.on(RenderEvent.END, () => this.scheduleChange())
+    // 画布容器尺寸变化（全屏 / 退出全屏 / 窗口缩放 / 面板收起）时，在同一帧内重新适应，
+    // 避免先按旧视图渲染一帧、再跳到居中位置造成的“闪一下”
+    this.app.tree.on(ResizeEvent.RESIZE, (e: ResizeEvent) => {
+      if (!e.old?.width || (e.width === e.old.width && e.height === e.old.height)) return
+      this.fitPadding = document.fullscreenElement?.matches('.canvas-stage') ? [88, 48, 48, 48] : 48
+      this.zoomFit()
+    })
     window.addEventListener('pointerup', this.onPointerUp)
   }
 
@@ -338,6 +376,79 @@ export class PosterEditor {
       arrow: { tag: 'Arrow', x: base.x, y: H / 2, width: size * 1.5, stroke: '#333333', strokeWidth: Math.max(4, W * 0.005), endArrow: 'arrow' },
     }
     return this.add(map[kind] ?? map.rect)
+  }
+
+  /** 扩展图形（shapeLib，按目标尺寸生成路径） */
+  addExtraShape(key: string, color = '#4f7cff') {
+    const def = EXTRA_SHAPE_MAP.get(key)
+    if (!def) return
+    const { width: W, height: H } = this.size
+    const w = Math.round(Math.min(W, H) * (def.stroke ? 0.5 : 0.32))
+    const h = Math.round(w * def.ratio)
+    return this.add({
+      tag: 'Path',
+      name: def.label,
+      x: Math.round((W - w) / 2),
+      y: Math.round((H - h) / 2),
+      path: def.path(w, h),
+      ...(def.stroke ? { stroke: color, strokeWidth: Math.max(4, Math.round(W * 0.006)), strokeCap: 'round', strokeJoin: 'round' } : { fill: color }),
+    } as IUIInputData)
+  }
+
+  /** 原生图形预设（爆炸贴、印章星、多边形、胶囊） */
+  addNativeShape(key: string, color = '#4f7cff') {
+    const def = NATIVE_SHAPES.find((s) => s.key === key)
+    if (!def) return
+    const { width: W, height: H } = this.size
+    const { ratio = 1, ...data } = def.data
+    const w = Math.round(Math.min(W, H) * 0.3),
+      h = Math.round(w * ratio)
+    return this.add({ name: def.label, ...data, x: Math.round((W - w) / 2), y: Math.round((H - h) / 2), width: w, height: h, fill: color } as IUIInputData)
+  }
+
+  /** 线性图标：24×24 路径按尺寸缩放路径数据（线宽不随之变粗） */
+  addIcon(key: string, color = '#1f2937') {
+    const icon = ICONS.find((i) => i.key === key)
+    if (!icon) return
+    const { width: W, height: H } = this.size
+    const size = Math.round(Math.min(W, H) * 0.12)
+    const ui = UI.one({
+      tag: 'Path',
+      name: icon.label,
+      path: icon.d,
+      stroke: color,
+      strokeWidth: Math.max(2, Math.round(size / 24 * 1.6)),
+      strokeCap: 'round',
+      strokeJoin: 'round',
+      editable: true,
+    } as IUIInputData)
+    // 以 resize 方式缩放（改写路径数据），与编辑器拉伸行为一致
+    ui.scaleOf({ x: 0, y: 0 }, size / 24, size / 24, true)
+    ui.x = Math.round((W - size) / 2)
+    ui.y = Math.round((H - size) / 2)
+    return this.add(ui)
+  }
+
+  /** 组合素材（装饰 / 文字组合）：按画板宽度等比缩放后作为一个分组加入 */
+  addComposite(c: Composite) {
+    const { width: W, height: H } = this.size
+    const k = Math.min(W / 1080, (H * 0.8) / c.h, 1.6)
+    const children = c.build()
+    if (this.isDarkBackground()) adaptTextForDark(children)
+    markEditable(children)
+    const g = new Group({ editable: true, name: c.label, children } as any)
+    g.scaleX = g.scaleY = Math.round(k * 1000) / 1000
+    g.x = Math.round((W - c.w * k) / 2)
+    g.y = Math.round((H - c.h * k) / 2)
+    return this.add(g as IUI)
+  }
+
+  /** 画板背景是否为深色（纯色取本身，渐变取各色标平均亮度；图片背景按浅色处理） */
+  isDarkBackground() {
+    const f = parseFill(this.frame.fill)
+    if (f.kind === 'solid') return luminance(f.color) < 0.45
+    if (f.kind === 'linear' || f.kind === 'radial') return f.colors.reduce((s, c) => s + luminance(c), 0) / f.colors.length < 0.45
+    return false
   }
 
   /** 添加图片：用带图片填充的矩形，缩放时为裁剪效果，可随时切换填充模式/替换图片 */
@@ -633,6 +744,7 @@ export class PosterEditor {
       let idx = p.children.indexOf(g)
       for (const child of [...(g.children ?? [])] as IUI[]) {
         child.dropTo(p, idx++)
+        child.editable = true
         released.push(child)
       }
       g.destroy()
@@ -650,7 +762,10 @@ export class PosterEditor {
       for (const g of [...(this.frame.children as IUI[])].filter((u) => isGroupTag(u.tag))) {
         found = true
         let idx = this.frame.children.indexOf(g)
-        for (const child of [...(g.children ?? [])] as IUI[]) child.dropTo(this.frame, idx++)
+        for (const child of [...(g.children ?? [])] as IUI[]) {
+          child.dropTo(this.frame, idx++)
+          child.editable = true
+        }
         g.destroy()
       }
     }
@@ -667,6 +782,7 @@ export class PosterEditor {
       const g = ui.parent!
       const gp = g.parent!
       ui.dropTo(gp, gp.children.indexOf(g) + 1)
+      ui.editable = true
       if (!g.children.length) g.destroy()
     }
     this.closeOpenedGroups()
@@ -790,6 +906,7 @@ export class PosterEditor {
     if (after) idx += 1
     if (old === p) p.add(ui, idx)
     else ui.dropTo(p, idx)
+    ui.editable = true
     if (old && old !== p && old !== this.frame && isGroupTag(old.tag) && !old.children.length) old.destroy()
     this.commit()
     this.emit('change')

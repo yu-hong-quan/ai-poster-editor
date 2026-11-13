@@ -83,9 +83,18 @@ body {
 .panel-section .el-button + .el-button { margin-left: 0; }
 .panel-section .el-radio-group { flex-wrap: nowrap; }
 .el-input-number.w-full, .w-full { width: 100% !important; }
-.scroll-y { overflow-y: auto; }
-.scroll-y::-webkit-scrollbar { width: 6px; }
-.scroll-y::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+.scroll-y { overflow-y: auto; overflow-x: hidden; }
+/* 细滚动条（全局，横纵一致） */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+::-webkit-scrollbar-corner { background: transparent; }
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+/* 网格中的输入框跟随列宽，避免撑出面板 */
+.grid2 > *, .grid3 > * { min-width: 0; }
+.grid2 .el-input-number, .grid3 .el-input-number { width: 100% !important; }
+.row .el-input-number { min-width: 0; }
 .muted { color: var(--muted); }
 .tip { font-size: 13px; color: var(--muted); line-height: 1.7; margin: 12px 0 0; }
 

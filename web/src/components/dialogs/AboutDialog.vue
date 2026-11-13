@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import BrandLogo from '../BrandLogo.vue'
-import { APP_NAME, APP_NAME_EN, APP_SLOGAN, APP_VERSION, CONTACTS, FEATURES } from '@/config/about'
+import { APP_NAME, APP_NAME_EN, APP_SLOGAN, APP_VERSION, CONTACTS, COPYRIGHT_NOTICE, FEATURES } from '@/config/about'
 
 const visible = defineModel<boolean>({ required: true })
 /** 只显示已填写的联系方式 */
@@ -59,8 +59,13 @@ async function copy(text: string) {
     <p class="tip">使用中遇到问题或有功能建议，欢迎发邮件反馈，我们会尽快回复。</p>
     </template>
 
+    <div class="section-title">版权声明</div>
+    <ul class="copyright">
+      <li v-for="(t, i) in COPYRIGHT_NOTICE" :key="i">{{ t }}</li>
+    </ul>
+
     <div class="footer">
-      <span>© {{ year }} {{ APP_NAME }}</span>
+      <span>© {{ year }} {{ APP_NAME }} {{ APP_NAME_EN }}. All rights reserved.</span>
     </div>
   </el-dialog>
 </template>
@@ -163,6 +168,18 @@ a.c-value {
 }
 a.c-value:hover {
   text-decoration: underline;
+}
+.copyright {
+  margin: 0;
+  padding: 10px 12px 10px 28px;
+  border-radius: 10px;
+  background: var(--hover);
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--label);
+}
+.copyright li + li {
+  margin-top: 4px;
 }
 .footer {
   display: flex;

@@ -190,29 +190,30 @@ watch(
           <span :style="{ fontFamily: f.value }">{{ f.label }}</span>
         </el-option>
       </el-select>
+      <!-- 字号 + 大小写 -->
       <div class="row mt">
-        <el-input-number :model-value="p.fontSize" :min="4" :max="1000" class="w-full" controls-position="right" @change="(v: any) => set({ fontSize: v })" />
-        <el-button-group>
-          <el-button :type="p.fontWeight === 'bold' || p.fontWeight >= 600 ? 'primary' : ''" @click="set({ fontWeight: p.fontWeight === 'bold' || p.fontWeight >= 600 ? 'normal' : 'bold' })"><b>B</b></el-button>
-          <el-button :type="p.italic ? 'primary' : ''" @click="set({ italic: !p.italic })"><i>I</i></el-button>
-          <el-button :type="p.textDecoration === 'under' ? 'primary' : ''" @click="set({ textDecoration: p.textDecoration === 'under' ? 'none' : 'under' })"><u>U</u></el-button>
-          <el-button :type="p.textDecoration === 'delete' ? 'primary' : ''" @click="set({ textDecoration: p.textDecoration === 'delete' ? 'none' : 'delete' })"><s>S</s></el-button>
-        </el-button-group>
-      </div>
-      <div class="row">
-        <el-radio-group :model-value="p.textAlign" @change="(v: any) => set({ textAlign: v })">
-          <el-radio-button value="left">左</el-radio-button>
-          <el-radio-button value="center">中</el-radio-button>
-          <el-radio-button value="right">右</el-radio-button>
-          <el-radio-button value="justify">两端</el-radio-button>
-        </el-radio-group>
-        <el-select :model-value="p.textCase" style="width: 72px" @change="(v: any) => set({ textCase: v })">
-          <el-option label="Aa" value="none" />
-          <el-option label="AA" value="upper" />
-          <el-option label="aa" value="lower" />
-          <el-option label="Ab" value="title" />
+        <el-input-number :model-value="p.fontSize" :min="4" :max="1000" style="flex: 1" controls-position="right" @change="(v: any) => set({ fontSize: v })" />
+        <el-select :model-value="p.textCase" style="width: 96px; flex-shrink: 0" title="大小写" @change="(v: any) => set({ textCase: v })">
+          <el-option label="Aa 原样" value="none" />
+          <el-option label="AA 大写" value="upper" />
+          <el-option label="aa 小写" value="lower" />
+          <el-option label="Ab 首字母" value="title" />
         </el-select>
       </div>
+      <!-- 字形：粗体 / 斜体 / 下划线 / 删除线，等宽铺满一行 -->
+      <div class="seg-row">
+        <el-button :type="p.fontWeight === 'bold' || p.fontWeight >= 600 ? 'primary' : ''" title="加粗" @click="set({ fontWeight: p.fontWeight === 'bold' || p.fontWeight >= 600 ? 'normal' : 'bold' })"><b>B</b></el-button>
+        <el-button :type="p.italic ? 'primary' : ''" title="斜体" @click="set({ italic: !p.italic })"><i>I</i></el-button>
+        <el-button :type="p.textDecoration === 'under' ? 'primary' : ''" title="下划线" @click="set({ textDecoration: p.textDecoration === 'under' ? 'none' : 'under' })"><u>U</u></el-button>
+        <el-button :type="p.textDecoration === 'delete' ? 'primary' : ''" title="删除线" @click="set({ textDecoration: p.textDecoration === 'delete' ? 'none' : 'delete' })"><s>S</s></el-button>
+      </div>
+      <!-- 对齐方式，等宽铺满一行 -->
+      <el-radio-group :model-value="p.textAlign" class="seg-row" @change="(v: any) => set({ textAlign: v })">
+        <el-radio-button value="left">左对齐</el-radio-button>
+        <el-radio-button value="center">居中</el-radio-button>
+        <el-radio-button value="right">右对齐</el-radio-button>
+        <el-radio-button value="justify">两端</el-radio-button>
+      </el-radio-group>
       <div class="row">
         <label>行高</label>
         <el-slider :model-value="Number(p.lineHeight?.toFixed?.(2) ?? 1.3)" :min="0.8" :max="3" :step="0.05" style="flex: 1" @change="(v: any) => set({ lineHeight: v })" />
@@ -380,6 +381,27 @@ watch(
 }
 .mt {
   margin-top: 8px;
+}
+/* 等宽分段按钮行：每个按钮平分宽度，不换行 */
+.seg-row {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.seg-row > .el-button,
+.seg-row :deep(.el-radio-button) {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.seg-row.el-radio-group {
+  gap: 0;
+}
+.seg-row :deep(.el-radio-button__inner) {
+  width: 100%;
+  padding-left: 0;
+  padding-right: 0;
 }
 .btn-row {
   display: flex;

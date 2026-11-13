@@ -3,9 +3,9 @@ import { linearFill } from './paint'
 import { DEFAULT_FONT } from './editor'
 import { uid, type PosterDoc } from './types'
 
-const SERIF = '"Songti SC","SimSun","Noto Serif SC",serif'
+export const SERIF = '"Songti SC","SimSun","Noto Serif SC",serif'
 
-type TextOpts = Partial<{
+export type TextOpts = Partial<{
   bold: boolean
   color: string
   align: 'left' | 'center' | 'right'
@@ -14,9 +14,10 @@ type TextOpts = Partial<{
   font: string
   name: string
   opacity: number
+  italic: boolean
 }>
 
-const T = (text: string, x: number, y: number, width: number, fontSize: number, o: TextOpts = {}): IUIInputData =>
+export const T = (text: string, x: number, y: number, width: number, fontSize: number, o: TextOpts = {}): IUIInputData =>
   ({
     tag: 'Text',
     name: o.name,
@@ -32,10 +33,11 @@ const T = (text: string, x: number, y: number, width: number, fontSize: number, 
     letterSpacing: o.ls ?? 0,
     fontFamily: o.font ?? DEFAULT_FONT,
     opacity: o.opacity ?? 1,
+    italic: o.italic,
     editable: true,
   }) as IUIInputData
 
-const R = (x: number, y: number, width: number, height: number, fill: any, extra: IUIInputData = {}): IUIInputData => ({
+export const R = (x: number, y: number, width: number, height: number, fill: any, extra: IUIInputData = {}): IUIInputData => ({
   tag: 'Rect',
   x,
   y,
@@ -46,7 +48,7 @@ const R = (x: number, y: number, width: number, height: number, fill: any, extra
   ...extra,
 })
 
-const E = (x: number, y: number, size: number, fill: any, extra: IUIInputData = {}): IUIInputData => ({
+export const E = (x: number, y: number, size: number, fill: any, extra: IUIInputData = {}): IUIInputData => ({
   tag: 'Ellipse',
   x,
   y,
@@ -130,7 +132,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
       R(80, 80, 920, 1760, undefined, { stroke: '#c9a45c', strokeWidth: 3, cornerRadius: 12 }),
       T('INVITATION', 80, 260, 920, 54, { color: '#c9a45c', align: 'center', ls: 18 }),
       T('诚挚邀请您参加', 80, 420, 920, 60, { color: '#ffffff', align: 'center' }),
-      T('2026 年度技术峰会', 80, 520, 920, 110, { bold: true, color: '#ffffff', align: 'center', name: '标题' }),
+      T('2026 年度技术峰会', 80, 530, 920, 88, { bold: true, color: '#ffffff', align: 'center', name: '标题' }),
       { tag: 'Line', x: 390, y: 720, width: 300, stroke: '#c9a45c', strokeWidth: 3, editable: true },
       T('AI · 云原生 · 前端工程化', 80, 780, 920, 48, { color: '#c9d6ff', align: 'center' }),
       T('时间：2026 年 12 月 20 日 14:00\n地点：上海国际会议中心 3F', 80, 1060, 920, 44, { color: '#ffffff', align: 'center', lh: 1.9 }),
@@ -209,7 +211,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
       E(720, 180, 260, 'rgba(255,255,255,0.12)'),
       R(60, 70, 130, 44, 'rgba(255,255,255,0.25)', { cornerRadius: 22 }),
       T('干货分享', 60, 79, 130, 26, { bold: true, color: '#ffffff', align: 'center' }),
-      T('一文读懂 Canvas 渲染引擎', 60, 140, 640, 54, { bold: true, color: '#ffffff', name: '标题' }),
+      T('一文读懂 Canvas 渲染引擎', 60, 146, 760, 44, { bold: true, color: '#ffffff', name: '标题' }),
       T('从零实现一个海报编辑器', 60, 240, 640, 30, { color: '#f4ecff' }),
     ],
   },

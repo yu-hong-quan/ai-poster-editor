@@ -46,8 +46,7 @@ export const useEditorStore = defineStore('editor', () => {
     viewportW.value = window.innerWidth
     // 从紧凑切回宽屏时抽屉状态复位
     if (wasCompact && !compact.value) rightOpen.value = false
-    // 布局变化后画布容器尺寸变了，重新适应
-    setTimeout(() => core?.zoomFit(), 200)
+    // 画布容器尺寸变化后的重新适应由编辑器监听 Leafer 的 resize 事件同步完成
   }
   window.addEventListener('resize', onResize)
   window.addEventListener('orientationchange', onResize)
@@ -164,9 +163,7 @@ export const useEditorStore = defineStore('editor', () => {
     const on = !!el && el.matches(FULLSCREEN_SELECTOR)
     if (on === canvasFullscreen.value) return
     canvasFullscreen.value = on
-    if (core) core.fitPadding = on ? [88, 48, 48, 48] : 48
-    // 容器尺寸变化后重新适应画布
-    setTimeout(() => core?.zoomFit(), 150)
+    // 尺寸变化后的重新适应由编辑器在 Leafer resize 事件中同步完成（不再延时，避免画面跳动）
   }
   document.addEventListener('fullscreenchange', onFullscreenChange)
 
