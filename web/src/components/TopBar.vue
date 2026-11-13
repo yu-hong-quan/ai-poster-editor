@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAuthStore } from '@/stores/auth'
 import { ref } from 'vue'
 import HandIcon from './icons/HandIcon.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -22,6 +23,7 @@ const showNew = ref(false)
 const showKeys = ref(false)
 const showSaveTemplate = ref(false)
 const showAbout = ref(false)
+const auth = useAuthStore()
 const fileInput = ref<HTMLInputElement>()
 
 async function confirmDiscard() {
@@ -91,7 +93,7 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
 
 <template>
   <header class="topbar" :class="{ narrow: store.narrow, compact: store.compact }">
-    <div class="brand" title="关于绘境" @click="showAbout = true">
+    <div class="brand guest-allow" title="关于绘境" @click="showAbout = true">
       <BrandLogo :size="30" />
       <span class="brand-name">绘境</span>
     </div>
@@ -102,45 +104,49 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
     <el-input v-model="store.title" class="title" placeholder="作品名称" @change="store.dirty = true" />
 
     <div class="tools">
-      <el-tooltip content="选择工具 V"><el-button text class="narrow-hide" :class="{ 'tool-on': !store.handMode }" @click="getEditor().setHandMode(false)"><el-icon><Pointer /></el-icon></el-button></el-tooltip>
-      <el-tooltip content="抓手工具 H（拖动平移画布）"><el-button text :class="{ 'tool-on': store.handMode }" @click="getEditor().setHandMode(!store.handMode)"><el-icon><HandIcon /></el-icon></el-button></el-tooltip>
+      <el-tooltip content="选择工具 V"><el-button text class="narrow-hide guest-allow" :class="{ 'tool-on': !store.handMode }" @click="getEditor().setHandMode(false)"><el-icon><Pointer /></el-icon></el-button></el-tooltip>
+      <el-tooltip content="抓手工具 H（拖动平移画布）"><el-button text class="guest-allow" :class="{ 'tool-on': store.handMode }" @click="getEditor().setHandMode(!store.handMode)"><el-icon><HandIcon /></el-icon></el-button></el-tooltip>
       <el-divider direction="vertical" />
       <el-tooltip content="撤销 Ctrl+Z"><el-button text :disabled="!store.canUndo" @click="getEditor().undo()"><el-icon><RefreshLeft /></el-icon></el-button></el-tooltip>
       <el-tooltip content="重做 Ctrl+Y"><el-button text :disabled="!store.canRedo" @click="getEditor().redo()"><el-icon><RefreshRight /></el-icon></el-button></el-tooltip>
       <el-divider direction="vertical" />
-      <el-tooltip content="缩小"><el-button text class="zoom-step" @click="getEditor().zoomOut()"><el-icon><ZoomOut /></el-icon></el-button></el-tooltip>
+      <el-tooltip content="缩小"><el-button text class="zoom-step guest-allow" @click="getEditor().zoomOut()"><el-icon><ZoomOut /></el-icon></el-button></el-tooltip>
       <el-dropdown trigger="click" @command="(v: number) => (v ? getEditor().zoomTo(v) : getEditor().zoomFit())">
-        <el-button text class="zoom">{{ zoomText() }}</el-button>
+        <el-button text class="zoom guest-allow">{{ zoomText() }}</el-button>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item :command="0">适应画布</el-dropdown-item>
-            <el-dropdown-item v-for="z in [0.25, 0.5, 0.75, 1, 1.5, 2]" :key="z" :command="z">{{ z * 100 }}%</el-dropdown-item>
+            <el-dropdown-item :command="0" class="guest-allow">适应画布</el-dropdown-item>
+            <el-dropdown-item v-for="z in [0.25, 0.5, 0.75, 1, 1.5, 2]" :key="z" :command="z" class="guest-allow">{{ z * 100 }}%</el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
-      <el-tooltip content="放大"><el-button text class="zoom-step" @click="getEditor().zoomIn()"><el-icon><ZoomIn /></el-icon></el-button></el-tooltip>
+      <el-tooltip content="放大"><el-button text class="zoom-step guest-allow" @click="getEditor().zoomIn()"><el-icon><ZoomIn /></el-icon></el-button></el-tooltip>
       <el-dropdown trigger="click" @command="(m: any) => store.setThemeMode(m)">
-        <el-button text :title="'主题：' + THEME_LABEL[store.themeMode]">
+        <el-button text class="guest-allow" :title="'主题：' + THEME_LABEL[store.themeMode]">
           <el-icon><component :is="store.darkMode ? 'Moon' : 'Sunny'" /></el-icon>
         </el-button>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item v-for="(l, m) in THEME_LABEL" :key="m" :command="m" :class="{ 'is-active': store.themeMode === m }">
+            <el-dropdown-item v-for="(l, m) in THEME_LABEL" :key="m" :command="m" class="guest-allow" :class="{ 'is-active': store.themeMode === m }">
               <el-icon><component :is="m === 'light' ? 'Sunny' : m === 'dark' ? 'Moon' : 'Monitor'" /></el-icon>{{ l }}
             </el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
-      <el-tooltip content="画布全屏 F"><el-button text @click="store.toggleCanvasFullscreen()"><el-icon><FullScreen /></el-icon></el-button></el-tooltip>
+      <el-tooltip content="画布全屏 F"><el-button text class="guest-allow" @click="store.toggleCanvasFullscreen()"><el-icon><FullScreen /></el-icon></el-button></el-tooltip>
     </div>
 
     <div class="actions">
-      <span v-if="store.dirty && !store.compact" class="muted unsaved">未保存</span>
-      <el-button @click="onNew"><el-icon><DocumentAdd /></el-icon><span class="btn-text">&nbsp;新建</span></el-button>
-      <el-button @click="onOpenList"><el-icon><FolderOpened /></el-icon><span class="btn-text">&nbsp;我的作品</span></el-button>
-      <el-button :loading="store.saving" @click="store.save()"><el-icon><Finished /></el-icon><span class="btn-text">&nbsp;保存</span></el-button>
-      <el-button v-if="store.docType === 'ppt'" @click="store.presenting = true"><el-icon><VideoPlay /></el-icon><span class="btn-text">&nbsp;放映</span></el-button>
-      <el-button type="primary" @click="showExport = true"><el-icon><Download /></el-icon><span class="btn-text">&nbsp;导出</span></el-button>
+      <el-button v-if="!auth.loggedIn" type="primary" class="guest-allow" title="游客模式仅可浏览，登录后可使用全部功能" @click="auth.go('login')"><el-icon><User /></el-icon><span class="btn-text">&nbsp;登录 / 注册</span></el-button>
+      <span v-if="store.dirty && !store.compact && auth.loggedIn" class="muted unsaved">未保存</span>
+      <!-- 游客看不到无法使用的按钮；放映属于“看”，游客也可用 -->
+      <template v-if="auth.loggedIn">
+        <el-button @click="onNew"><el-icon><DocumentAdd /></el-icon><span class="btn-text">&nbsp;新建</span></el-button>
+        <el-button @click="onOpenList"><el-icon><FolderOpened /></el-icon><span class="btn-text">&nbsp;我的作品</span></el-button>
+        <el-button :loading="store.saving" @click="store.save()"><el-icon><Finished /></el-icon><span class="btn-text">&nbsp;保存</span></el-button>
+      </template>
+      <el-button v-if="store.docType === 'ppt'" class="guest-allow" @click="store.presenting = true"><el-icon><VideoPlay /></el-icon><span class="btn-text">&nbsp;放映</span></el-button>
+      <el-button v-if="auth.loggedIn" type="primary" @click="showExport = true"><el-icon><Download /></el-icon><span class="btn-text">&nbsp;导出</span></el-button>
     </div>
 
     <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="importJson" />
@@ -152,7 +158,7 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
     <SaveTemplateDialog v-model="showSaveTemplate" @saved="store.templatesVersion++" />
     <SavePosterDialog v-model="store.savePrompt" />
 
-    <el-dialog v-model="showKeys" title="快捷键与手势" width="520px">
+    <el-dialog v-model="showKeys" title="快捷键与手势" width="520px" class="guest-allow">
       <el-tabs>
         <el-tab-pane label="快捷键">
           <table class="keys">

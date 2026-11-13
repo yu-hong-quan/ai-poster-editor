@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { watch } from 'vue'
-import { useEditorStore } from '@/stores/editor'
+import { ref, watch } from 'vue'
+import { useEditorStore, getEditor } from '@/stores/editor'
+import { useAuthStore } from '@/stores/auth'
+import UserAvatar from './auth/UserAvatar.vue'
+import UserDialog from './auth/UserDialog.vue'
 import TemplatePanel from './panels/TemplatePanel.vue'
 import TextPanel from './panels/TextPanel.vue'
 import ShapePanel from './panels/ShapePanel.vue'
@@ -12,6 +15,21 @@ import PptPanel from './panels/PptPanel.vue'
 import FlowPanel from './panels/FlowPanel.vue'
 
 const store = useEditorStore()
+const auth = useAuthStore()
+const showUser = ref(false)
+
+function openUser() {
+  if (auth.loggedIn) showUser.value = true
+  else auth.go('login')
+}
+
+/** 退出登录：回到游客模式，并换成空白作品（避免继续显示上一个账号的作品） */
+async function onLogout() {
+  await auth.logout()
+  const { width, height } = getEditor().size
+  await store.newDoc(store.docType, width, height)
+  store.saveDraft()
+}
 
 function toggle(key: string) {
   store.leftTab = store.leftTab === key ? '' : key
@@ -29,12 +47,20 @@ watch(
 <template>
   <aside class="left-panel">
     <nav class="tabs">
-      <div v-for="t in store.docDef.tabs" :key="t.key" class="tab" :class="{ active: store.leftTab === t.key, ai: t.key === 'ai' }" @click="toggle(t.key)">
+      <div v-for="t in store.docDef.tabs" :key="t.key" class="tab guest-allow" :class="{ active: store.leftTab === t.key, ai: t.key === 'ai' }" @click="toggle(t.key)">
         <el-icon :size="22"><component :is="t.icon" /></el-icon>
         <span>{{ t.label }}</span>
       </div>
+      <!-- 用户入口：已登录显示头像（点击查看资料），未登录显示「登录」 -->
+      <div class="user-entry guest-allow" :title="auth.loggedIn ? `${auth.user?.nickname}（点击查看个人信息）` : '登录 / 注册'" @click="openUser">
+        <UserAvatar v-if="auth.loggedIn" :src="auth.user?.avatar" :name="auth.user?.nickname" :size="38" />
+        <span v-else class="guest-avatar"><el-icon :size="20"><User /></el-icon></span>
+        <span class="user-label">{{ auth.loggedIn ? auth.user?.nickname : '登录' }}</span>
+      </div>
     </nav>
-    <section v-show="store.leftTab" class="content scroll-y" :class="{ floating: store.compact }">
+    <UserDialog v-model="showUser" @logout="onLogout" />
+    <!-- 切换账号后重新挂载面板，重新加载该账号的模板 / 素材 -->
+    <section v-show="store.leftTab" :key="auth.user?.id ?? 'guest'" class="content scroll-y" :class="{ floating: store.compact }">
       <template v-if="store.leftTab === 'ai'">
         <AiPanel v-if="store.docType === 'poster'" />
         <PptAiPanel v-else-if="store.docType === 'ppt'" />
@@ -62,6 +88,46 @@ watch(
   width: 76px;
   border-right: 1px solid var(--border);
   padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.user-entry {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 4px 16px;
+  cursor: pointer;
+  border-top: 1px solid var(--border);
+}
+.user-entry:hover .user-label {
+  color: var(--primary);
+}
+.user-entry:hover :deep(.avatar),
+.user-entry:hover .guest-avatar {
+  box-shadow: 0 0 0 3px var(--active-bg);
+}
+.guest-avatar {
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--muted);
+  border: 1px dashed var(--border);
+}
+.user-label {
+  max-width: 68px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tab {
   display: flex;

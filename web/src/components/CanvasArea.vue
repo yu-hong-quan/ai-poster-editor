@@ -82,17 +82,17 @@ async function onDrop(e: DragEvent) {
     <div v-if="dragOver" class="drop-mask">松开鼠标添加图片</div>
     <!-- 全屏时顶栏不可见，提供悬浮工具栏（不使用下拉等会传送到 body 的组件，否则全屏内看不到） -->
     <div v-if="store.canvasFullscreen" class="fs-bar" @pointerdown.stop>
-      <el-tooltip content="选择 V" :teleported="false"><el-button text :class="{ on: !store.handMode }" @click="getEditor().setHandMode(false)"><el-icon><Pointer /></el-icon></el-button></el-tooltip>
-      <el-tooltip content="抓手 H" :teleported="false"><el-button text :class="{ on: store.handMode }" @click="getEditor().setHandMode(!store.handMode)"><el-icon><HandIcon /></el-icon></el-button></el-tooltip>
+      <el-tooltip content="选择 V" :teleported="false"><el-button text class="guest-allow" :class="{ on: !store.handMode }" @click="getEditor().setHandMode(false)"><el-icon><Pointer /></el-icon></el-button></el-tooltip>
+      <el-tooltip content="抓手 H" :teleported="false"><el-button text class="guest-allow" :class="{ on: store.handMode }" @click="getEditor().setHandMode(!store.handMode)"><el-icon><HandIcon /></el-icon></el-button></el-tooltip>
       <span class="sep"></span>
       <el-tooltip content="撤销" :teleported="false"><el-button text :disabled="!store.canUndo" @click="getEditor().undo()"><el-icon><RefreshLeft /></el-icon></el-button></el-tooltip>
       <el-tooltip content="重做" :teleported="false"><el-button text :disabled="!store.canRedo" @click="getEditor().redo()"><el-icon><RefreshRight /></el-icon></el-button></el-tooltip>
       <span class="sep"></span>
-      <el-button text @click="getEditor().zoomOut()"><el-icon><ZoomOut /></el-icon></el-button>
-      <el-button text class="zoom" @click="getEditor().zoomFit()">{{ Math.round(store.zoom * 100) }}%</el-button>
-      <el-button text @click="getEditor().zoomIn()"><el-icon><ZoomIn /></el-icon></el-button>
+      <el-button text class="guest-allow" @click="getEditor().zoomOut()"><el-icon><ZoomOut /></el-icon></el-button>
+      <el-button text class="zoom guest-allow" @click="getEditor().zoomFit()">{{ Math.round(store.zoom * 100) }}%</el-button>
+      <el-button text class="guest-allow" @click="getEditor().zoomIn()"><el-icon><ZoomIn /></el-icon></el-button>
       <span class="sep"></span>
-      <el-button text @click="store.toggleCanvasFullscreen()"><el-icon><Close /></el-icon>&nbsp;退出全屏</el-button>
+      <el-button text class="guest-allow" @click="store.toggleCanvasFullscreen()"><el-icon><Close /></el-icon>&nbsp;退出全屏</el-button>
     </div>
     <!-- 紧凑布局：打开属性 / 图层抽屉 -->
     <el-button

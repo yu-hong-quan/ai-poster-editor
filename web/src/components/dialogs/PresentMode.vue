@@ -81,7 +81,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="store.presenting" ref="root" class="present" @touchstart="onTouchStart" @touchend="onTouchEnd">
+  <div v-if="store.presenting" ref="root" class="present guest-allow" @touchstart="onTouchStart" @touchend="onTouchEnd">
     <div v-if="loading" class="loading">正在准备放映…</div>
     <template v-else-if="current">
       <img :src="current.src" class="slide" @click="next" />

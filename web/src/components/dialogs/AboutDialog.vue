@@ -20,7 +20,7 @@ async function copy(text: string) {
 </script>
 
 <template>
-  <el-dialog v-model="visible" width="min(560px, 92vw)" class="about-dialog" append-to-body>
+  <el-dialog v-model="visible" width="min(560px, 92vw)" class="about-dialog guest-allow" append-to-body>
     <div class="hero">
       <BrandLogo :size="72" />
       <div>

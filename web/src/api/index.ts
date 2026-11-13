@@ -1,10 +1,34 @@
 import type { PosterDoc } from '@/core/types'
 
+// ---------- 登录态 ----------
+
+let authToken = ''
+let onUnauthorized: (() => void) | null = null
+
+/** 设置登录令牌，之后的请求自动携带 Authorization 头 */
+export function setAuthToken(token: string) {
+  authToken = token
+}
+
+/** 接口返回 401（未登录 / 登录过期）时的回调 */
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn
+}
+
+/** 接口错误，附带 HTTP 状态码 */
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    ...init,
-    headers: init?.body instanceof FormData ? init.headers : { 'Content-Type': 'application/json', ...init?.headers },
-  })
+  const headers: Record<string, string> = init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }
+  if (authToken) headers.Authorization = `Bearer ${authToken}`
+  const res = await fetch(url, { ...init, headers: { ...headers, ...(init?.headers as Record<string, string>) } })
+  if (res.status === 401 && !url.startsWith('/api/auth/login') && !url.startsWith('/api/auth/register')) onUnauthorized?.()
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`
     try {
@@ -13,12 +37,59 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       /* ignore */
     }
-    throw new Error(msg)
+    throw new ApiError(msg, res.status)
   }
   return res.json() as Promise<T>
 }
 
 const post = <T>(url: string, body: unknown) => request<T>(url, { method: 'POST', body: JSON.stringify(body) })
+
+// ---------- 账号 ----------
+
+export type AccountType = 'phone' | 'email'
+
+export interface UserInfo {
+  id: string
+  phone: string | null
+  email: string | null
+  nickname: string
+  avatar: string | null
+  created_at: number
+  last_login_at: number | null
+  stats: { works: number; worksByType: Partial<Record<'poster' | 'ppt' | 'flowchart', number>>; assets: number; templates: number }
+}
+
+export interface AuthResult {
+  token: string
+  user: UserInfo
+}
+
+export interface Captcha {
+  id: string
+  bg: string
+  piece: string
+  y: number
+  width: number
+  height: number
+  pieceSize: number
+}
+
+export const authApi = {
+  captcha: () => request<Captcha>('/api/auth/captcha'),
+  verifyCaptcha: (id: string, x: number, track: number[][]) => post<{ ticket: string }>('/api/auth/captcha/verify', { id, x, track }),
+  login: (type: AccountType, account: string, password: string, ticket: string) =>
+    post<AuthResult>('/api/auth/login', { type, account, password, ticket }),
+  register: (type: AccountType, account: string, password: string, ticket: string, nickname = '') =>
+    post<AuthResult>('/api/auth/register', { type, account, password, ticket, nickname }),
+  logout: () => post<{ ok: boolean }>('/api/auth/logout', {}),
+  me: () => request<UserInfo>('/api/auth/me'),
+  updateProfile: (fields: { nickname?: string }) => request<UserInfo>('/api/auth/me', { method: 'PATCH', body: JSON.stringify(fields) }),
+  uploadAvatar: (file: Blob, filename: string) => {
+    const fd = new FormData()
+    fd.append('file', file, filename)
+    return request<UserInfo>('/api/auth/avatar', { method: 'POST', body: fd })
+  },
+}
 
 // ---------- 海报 ----------
 

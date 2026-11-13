@@ -142,10 +142,10 @@ function run(cmd: string) {
 <template>
   <nav class="menubar">
     <el-dropdown v-for="m in visibleMenus" :key="m.key" trigger="click" popper-class="menubar-popper" @command="run">
-      <el-button text class="menu-btn">{{ m.label }}</el-button>
+      <el-button text class="menu-btn guest-allow">{{ m.label }}</el-button>
       <template #dropdown>
         <el-dropdown-menu>
-          <el-dropdown-item v-for="it in m.items" :key="it.cmd" :command="it.cmd" :divided="it.divided" :disabled="it.disabled">
+          <el-dropdown-item v-for="it in m.items" :key="it.cmd" :command="it.cmd" :divided="it.divided" :disabled="it.disabled" :class="{ 'guest-allow': m.key === 'view' || m.key === 'help' }">
             <span class="mi">
               <el-icon class="mi-icon"><component :is="it.icon" v-if="it.icon" /></el-icon>
               <span class="mi-label">{{ it.label }}</span>

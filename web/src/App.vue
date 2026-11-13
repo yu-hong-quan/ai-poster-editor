@@ -9,10 +9,54 @@ import PageBar from './components/PageBar.vue'
 import { useEditorStore, getEditor } from './stores/editor'
 import { bindShortcuts } from './core/shortcuts'
 import { uploadFile } from './api'
-import { onBeforeUnmount } from 'vue'
+import { onBeforeUnmount, watch } from 'vue'
+import LoginPage from './views/LoginPage.vue'
+import LoginPrompt from './components/auth/LoginPrompt.vue'
+import { useAuthStore } from './stores/auth'
+import { installGuestGuard } from './composables/guestGuard'
 
 const store = useEditorStore()
+const auth = useAuthStore()
 const unbind = ref<() => void>()
+
+auth.init()
+// 未登录：设计页只读，任何操作都会弹出登录提示
+const uninstallGuard = installGuestGuard({
+  active: () => !auth.loggedIn && auth.route === 'home',
+  onBlocked: () => auth.promptLogin(),
+  canvasPanAllowed: () => store.handMode,
+})
+
+// 已登录时访问登录 / 注册页，直接回到设计页
+watch(
+  () => [auth.ready, auth.loggedIn, auth.route] as const,
+  ([ready, logged, route]) => {
+    if (ready && logged && route !== 'home') auth.go('home')
+  },
+)
+
+// 换了账号登录：上一个账号的作品不属于当前账号，切换为新的空白作品
+const LAST_USER_KEY = 'huijing-last-user'
+watch(
+  () => auth.user?.id,
+  async (id) => {
+    if (!id) return
+    let last: string | null = null
+    try {
+      last = localStorage.getItem(LAST_USER_KEY)
+      localStorage.setItem(LAST_USER_KEY, id)
+    } catch {
+      /* ignore */
+    }
+    if (last && last !== id && store.ready) await resetDoc()
+  },
+)
+
+async function resetDoc() {
+  const { width, height } = getEditor().size
+  await store.newDoc(store.docType, width, height)
+  store.saveDraft()
+}
 
 async function onCanvasReady(view: HTMLElement) {
   await store.init(view)
@@ -32,6 +76,7 @@ async function onCanvasReady(view: HTMLElement) {
 
 window.addEventListener('beforeunload', () => store.saveDraft())
 onBeforeUnmount(() => {
+  uninstallGuard()
   unbind.value?.()
   store.destroy()
 })
@@ -49,6 +94,9 @@ onBeforeUnmount(() => {
     <!-- 紧凑布局下打开属性抽屉时的遮罩，点击关闭 -->
     <div v-if="store.compact && store.rightOpen" class="drawer-mask" @click="store.rightOpen = false"></div>
   </div>
+  <!-- 登录 / 注册页覆盖在设计页之上（设计页保持挂载，返回时无需重新初始化画布） -->
+  <LoginPage v-if="auth.route !== 'home'" />
+  <LoginPrompt />
 </template>
 
 <style scoped>

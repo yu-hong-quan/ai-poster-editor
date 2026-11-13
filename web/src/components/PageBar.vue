@@ -60,7 +60,7 @@ const thumbStyle = () => {
     <div class="page-bar">
       <div class="pages">
         <el-dropdown v-for="(p, i) in store.pages" :key="p.id" trigger="contextmenu" @command="(c: string) => onCommand(c, i)">
-          <div class="page" :class="{ active: i === store.currentPage }" :title="p.name" @click="store.switchPage(i)" @dblclick="rename(i)">
+          <div class="page guest-allow" :class="{ active: i === store.currentPage }" :title="p.name" @click="store.switchPage(i)" @dblclick="rename(i)">
             <div class="thumb" :style="thumbStyle()">
               <img v-if="store.thumbs[p.id]" :src="store.thumbs[p.id]" />
             </div>

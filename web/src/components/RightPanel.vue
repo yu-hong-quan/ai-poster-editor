@@ -12,7 +12,7 @@ defineExpose({ tab })
 
 <template>
   <aside class="right-panel">
-    <div class="tabs">
+    <div class="tabs guest-allow">
       <div class="tab" :class="{ active: tab === 'props' }" @click="tab = 'props'">属性</div>
       <div class="tab" :class="{ active: tab === 'layers' }" @click="tab = 'layers'">图层</div>
       <div v-if="store.compact" class="close" @click="store.rightOpen = false"><el-icon :size="18"><Close /></el-icon></div>
