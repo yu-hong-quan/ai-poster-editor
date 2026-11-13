@@ -4,6 +4,25 @@ import { ElMessage } from 'element-plus'
 import { authApi, setAuthToken, setUnauthorizedHandler, type AccountType, type AuthResult, type UserInfo } from '@/api'
 
 const TOKEN_KEY = 'huijing-token'
+/** 本次会话用户主动选择了「先逛逛」（游客浏览）；关闭标签页后失效 */
+const GUEST_KEY = 'huijing-guest'
+
+function readGuest() {
+  try {
+    return sessionStorage.getItem(GUEST_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeGuest(on: boolean) {
+  try {
+    if (on) sessionStorage.setItem(GUEST_KEY, '1')
+    else sessionStorage.removeItem(GUEST_KEY)
+  } catch {
+    /* ignore */
+  }
+}
 
 function readToken() {
   try {
@@ -50,6 +69,8 @@ export const useAuthStore = defineStore('auth', () => {
   window.addEventListener('hashchange', () => {
     route.value = parseRoute()
     shareToken.value = parseShareToken()
+    // 手动改地址回到设计页：未登录且未选择游客浏览时仍跳回登录页
+    if (ready.value) redirectIfGuest()
   })
   /** 登录成功后要返回的地址（例如从分享页去登录） */
   const returnTo = ref('')
@@ -58,6 +79,18 @@ export const useAuthStore = defineStore('auth', () => {
     route.value = r
   }
   /** 登录 / 注册成功后：有返回地址就回去，否则进入设计页 */
+  /** 游客浏览：用户在登录页点了「先逛逛」 */
+  const guestBrowsing = ref(readGuest())
+  function browseAsGuest() {
+    guestBrowsing.value = true
+    writeGuest(true)
+    go('home')
+  }
+  /** 未登录且没有选择「先逛逛」时，访问设计页重定向到登录页 */
+  function redirectIfGuest() {
+    if (!loggedIn.value && !guestBrowsing.value && route.value === 'home') go('login')
+  }
+
   function afterAuth() {
     const back = returnTo.value
     returnTo.value = ''
@@ -70,6 +103,8 @@ export const useAuthStore = defineStore('auth', () => {
   const promptReason = ref('')
   function promptLogin(reason = '') {
     if (route.value !== 'home') return
+    // 没选择游客浏览（例如登录过期）：直接去登录页
+    if (!guestBrowsing.value) return go('login')
     promptReason.value = reason
     promptVisible.value = true
   }
@@ -93,6 +128,8 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function init() {
+    // 没有令牌：立即跳转，避免先闪一下设计页
+    if (!token.value) redirectIfGuest()
     if (token.value) {
       checking = true
       try {
@@ -104,6 +141,7 @@ export const useAuthStore = defineStore('auth', () => {
       }
     }
     ready.value = true
+    redirectIfGuest()
   }
 
   function apply(res: AuthResult) {
@@ -128,6 +166,10 @@ export const useAuthStore = defineStore('auth', () => {
       /* 忽略网络错误，本地照样退出 */
     }
     clear()
+    // 退出登录后直接去登录页（如需游客浏览，可在登录页点「先逛逛」）
+    guestBrowsing.value = false
+    writeGuest(false)
+    go('login')
   }
 
   async function refresh() {
@@ -152,6 +194,8 @@ export const useAuthStore = defineStore('auth', () => {
     returnTo,
     go,
     afterAuth,
+    guestBrowsing,
+    browseAsGuest,
     promptVisible,
     promptReason,
     promptLogin,

@@ -256,13 +256,19 @@ export const useEditorStore = defineStore('editor', () => {
   let thumbTimer: number | undefined
   function scheduleThumb(delay = 800) {
     clearTimeout(thumbTimer)
-    thumbTimer = window.setTimeout(updateThumb, delay)
+    thumbTimer = window.setTimeout(() => {
+      thumbTimer = undefined
+      updateThumb()
+    }, delay)
   }
+  /** 截取当前画布作为当前页缩略图；导出是异步的，期间若已切换页面则丢弃结果（否则会把新页 / 空白画面写给旧页） */
   async function updateThumb() {
     const page = pageData[currentPage.value]
     if (!core || !page) return
+    const shownBefore = shownPageId
     try {
       const url = await core.exportThumb(160)
+      if (shownPageId !== shownBefore || pageData[currentPage.value]?.id !== page.id) return
       thumbs.value = { ...thumbs.value, [page.id]: url }
     } catch {
       /* 图片未加载完等情况忽略 */
@@ -345,6 +351,8 @@ export const useEditorStore = defineStore('editor', () => {
    */
   let thumbRenderer: PosterEditor | null = null
   let thumbRendering: Promise<void> | null = null
+  /** 已有缩略图但内容过期、需要离屏重新生成的页面 */
+  const staleThumbs = new Set<string>()
 
   function getThumbRenderer() {
     if (!thumbRenderer) {
@@ -366,21 +374,29 @@ export const useEditorStore = defineStore('editor', () => {
         syncCurrentPage()
         await updateThumb()
         const r = getThumbRenderer()
-        // 页面数据可能在渲染过程中变化，按 id 逐个处理
-        for (const id of pageData.map((p) => p.id)) {
-          const page = pageData.find((p) => p.id === id)
-          if (!page || thumbs.value[id] || page.id === pageData[currentPage.value]?.id) continue
-          r.loadPage(page.json)
-          await new Promise((res) => setTimeout(res, 60))
-          await r.ensureWebFonts()
-          // 图片填充需要时间加载，稍等后再截图
-          await new Promise((res) => setTimeout(res, 120))
-          try {
-            const url = await r.exportThumb(160)
-            thumbs.value = { ...thumbs.value, [id]: url }
-          } catch {
-            /* 个别页面导出失败时跳过，切换到该页后会重新生成 */
+        // 渲染过程中可能又有页面变为过期，循环直到没有待处理的页面
+        for (let round = 0; round < 5; round++) {
+          let rendered = 0
+          // 页面数据可能在渲染过程中变化，按 id 逐个处理
+          for (const id of pageData.map((p) => p.id)) {
+            const page = pageData.find((p) => p.id === id)
+            if (!page || page.id === pageData[currentPage.value]?.id) continue
+            if (thumbs.value[id] && !staleThumbs.has(id)) continue
+            staleThumbs.delete(id)
+            rendered++
+            r.loadPage(page.json)
+            await new Promise((res) => setTimeout(res, 60))
+            await r.ensureWebFonts()
+            // 图片填充需要时间加载，稍等后再截图
+            await new Promise((res) => setTimeout(res, 120))
+            try {
+              const url = await r.exportThumb(160)
+              thumbs.value = { ...thumbs.value, [id]: url }
+            } catch {
+              /* 个别页面导出失败时跳过，切换到该页后会重新生成 */
+            }
           }
+          if (!rendered) break
         }
       } finally {
         thumbRendering = null
@@ -413,12 +429,20 @@ export const useEditorStore = defineStore('editor', () => {
 
   function switchPage(i: number) {
     if (i === currentPage.value || !pageData[i]) return
+    // 离开的页面：若有未生成的缩略图更新，改用离屏渲染器生成（不能直接截当前画布——导出是异步的，
+    // 完成时画布已换成新页面，会把旧页缩略图覆盖成空白）
+    const leaving = pageData[currentPage.value]
+    const pending = thumbTimer !== undefined
     clearTimeout(thumbTimer)
-    updateThumb()
+    thumbTimer = undefined
     syncCurrentPage()
     currentPage.value = i
     showPage(i)
     afterPageLoad()
+    if (leaving && (pending || !thumbs.value[leaving.id])) {
+      staleThumbs.add(leaving.id)
+      setTimeout(() => refreshAllThumbs(), 0)
+    }
   }
 
   function addPage(copyCurrent = false) {

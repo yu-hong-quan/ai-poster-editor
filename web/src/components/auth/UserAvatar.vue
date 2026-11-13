@@ -11,11 +11,16 @@ const bg = computed(() => {
   return COLORS[h % COLORS.length]
 })
 const initial = computed(() => (props.name.trim()[0] ?? '').toUpperCase())
+/** 系统默认昵称「绘境用户1234」显示为「用户 / 1234」两行，而不是首字「绘」 */
+const defaultName = computed(() => /^绘境用户(\d+)$/.exec(props.name.trim()))
 </script>
 
 <template>
   <span class="avatar" :style="{ width: size + 'px', height: size + 'px', fontSize: size * 0.42 + 'px', background: src ? 'transparent' : bg }">
     <img v-if="src" :src="src" alt="头像" draggable="false" />
+    <span v-else-if="defaultName" class="default-name" :style="{ fontSize: size * 0.24 + 'px' }">
+      <span>用户</span><span>{{ defaultName[1] }}</span>
+    </span>
     <template v-else-if="initial">{{ initial }}</template>
     <el-icon v-else :size="size * 0.5"><UserFilled /></el-icon>
   </span>
@@ -32,6 +37,13 @@ const initial = computed(() => (props.name.trim()[0] ?? '').toUpperCase())
   color: #fff;
   font-weight: 700;
   user-select: none;
+}
+.default-name {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  letter-spacing: 0;
 }
 .avatar img {
   width: 100%;

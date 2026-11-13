@@ -84,7 +84,7 @@ async function copyId() {
 
 async function logout() {
   try {
-    await ElMessageBox.confirm('退出后将回到游客模式，只能浏览不能编辑。未保存的修改会丢失。', '退出登录', {
+    await ElMessageBox.confirm('退出后将返回登录页，未保存的修改会丢失。', '退出登录', {
       confirmButtonText: '退出登录',
       cancelButtonText: '取消',
       type: 'warning',

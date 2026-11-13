@@ -209,7 +209,7 @@ async function onVerified(ticket: string) {
         </el-form>
 
         <div class="or"><span>或</span></div>
-        <el-button class="guest" size="large" @click="auth.go('home')"><el-icon><View /></el-icon>&nbsp;先逛逛（游客仅可浏览）</el-button>
+        <el-button class="guest" size="large" @click="auth.browseAsGuest()"><el-icon><View /></el-icon>&nbsp;先逛逛（游客仅可浏览）</el-button>
 
         <p class="switch">
           <template v-if="mode === 'login'">还没有账号？<a @click="switchMode('register')">立即注册</a></template>

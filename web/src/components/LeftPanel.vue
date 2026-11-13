@@ -24,7 +24,7 @@ function openUser() {
   else auth.go('login')
 }
 
-/** 退出登录：回到游客模式，并换成空白作品（避免继续显示上一个账号的作品） */
+/** 退出登录：跳转登录页，并换成空白作品（避免继续显示上一个账号的作品） */
 async function onLogout() {
   await auth.logout()
   const { width, height } = getEditor().size
