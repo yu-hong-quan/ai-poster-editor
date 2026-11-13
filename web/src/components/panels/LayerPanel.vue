@@ -17,10 +17,13 @@ const ICONS: Record<string, string> = {
   Star: '☆',
   Line: '╱',
   Arrow: '→',
-  Image: '🖼',
+  Image: '',
   Group: '▣',
   Box: '▣',
 }
+
+/** 使用 Element Plus 图标的图层类型 */
+const ICON_COMP: Record<string, string> = { Image: 'Picture', Flow: 'Share', Connector: 'Connection' }
 
 const isGroup = (n: LayerNode) => !!n.children
 
@@ -178,6 +181,7 @@ const sel = computed(() => store.selection)
       </span>
       <span class="icon">
         <el-icon v-if="isGroup(n)"><component :is="expanded.has(n.id) ? 'FolderOpened' : 'Folder'" /></el-icon>
+        <el-icon v-else-if="ICON_COMP[n.tag]"><component :is="ICON_COMP[n.tag]" /></el-icon>
         <template v-else>{{ ICONS[n.tag] ?? '◇' }}</template>
       </span>
       <el-input v-if="editing === n.id" v-model="editName" autofocus @blur="finishRename" @keydown.enter="finishRename" @click.stop />
@@ -237,7 +241,7 @@ const sel = computed(() => store.selection)
   background: var(--hover);
 }
 .layer.active {
-  background: #e8edff;
+  background: var(--active-strong);
 }
 .layer.group .lname {
   font-weight: 600;
@@ -253,7 +257,7 @@ const sel = computed(() => store.selection)
   border-bottom-color: var(--primary);
 }
 .layer.drop-inside {
-  background: #dbe4ff;
+  background: var(--drop-bg);
   outline: 1px dashed var(--primary);
 }
 .caret {
@@ -265,7 +269,7 @@ const sel = computed(() => store.selection)
   width: 18px;
   display: flex;
   justify-content: center;
-  color: #5b6475;
+  color: var(--label);
 }
 .lname {
   flex: 1;

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import HandIcon from './icons/HandIcon.vue'
 import { ElMessage } from 'element-plus'
 import { getEditor, useEditorStore } from '@/stores/editor'
 import { uploadFile } from '@/api'
@@ -34,6 +35,11 @@ function onContextMenu(e: MouseEvent) {
 function closeMenu() {
   menu.value.show = false
 }
+/** 紧凑布局下点画布时收起浮动的左侧面板 */
+function onCanvasPointerDown() {
+  closeMenu()
+  if (store.compact && store.leftTab) store.leftTab = ''
+}
 function run(fn: (ed: ReturnType<typeof getEditor>) => void) {
   fn(getEditor())
   closeMenu()
@@ -67,7 +73,7 @@ async function onDrop(e: DragEvent) {
     class="canvas-wrap"
     :class="{ hand: store.handMode }"
     @contextmenu="onContextMenu"
-    @pointerdown="closeMenu"
+    @pointerdown="onCanvasPointerDown"
     @dragover.prevent="dragOver = true"
     @dragleave="dragOver = false"
     @drop.prevent="onDrop"
@@ -77,7 +83,7 @@ async function onDrop(e: DragEvent) {
     <!-- 全屏时顶栏不可见，提供悬浮工具栏（不使用下拉等会传送到 body 的组件，否则全屏内看不到） -->
     <div v-if="store.canvasFullscreen" class="fs-bar" @pointerdown.stop>
       <el-tooltip content="选择 V" :teleported="false"><el-button text :class="{ on: !store.handMode }" @click="getEditor().setHandMode(false)"><el-icon><Pointer /></el-icon></el-button></el-tooltip>
-      <el-tooltip content="抓手 H" :teleported="false"><el-button text :class="{ on: store.handMode }" @click="getEditor().setHandMode(!store.handMode)">✋</el-button></el-tooltip>
+      <el-tooltip content="抓手 H" :teleported="false"><el-button text :class="{ on: store.handMode }" @click="getEditor().setHandMode(!store.handMode)"><el-icon><HandIcon /></el-icon></el-button></el-tooltip>
       <span class="sep"></span>
       <el-tooltip content="撤销" :teleported="false"><el-button text :disabled="!store.canUndo" @click="getEditor().undo()"><el-icon><RefreshLeft /></el-icon></el-button></el-tooltip>
       <el-tooltip content="重做" :teleported="false"><el-button text :disabled="!store.canRedo" @click="getEditor().redo()"><el-icon><RefreshRight /></el-icon></el-button></el-tooltip>
@@ -88,6 +94,16 @@ async function onDrop(e: DragEvent) {
       <span class="sep"></span>
       <el-button text @click="store.toggleCanvasFullscreen()"><el-icon><Close /></el-icon>&nbsp;退出全屏</el-button>
     </div>
+    <!-- 紧凑布局：打开属性 / 图层抽屉 -->
+    <el-button
+      v-if="store.compact && !store.canvasFullscreen"
+      class="props-toggle"
+      :type="store.selection ? 'primary' : ''"
+      @pointerdown.stop
+      @click="store.rightOpen = !store.rightOpen"
+    >
+      <el-icon><Operation /></el-icon>&nbsp;{{ store.selection ? '属性' : '画布' }}
+    </el-button>
     <div v-if="store.handMode" class="mode-tip">抓手模式：拖动平移画布 · 按 V 返回选择</div>
     <div v-if="store.connectMode" class="mode-tip conn">
       连线模式：{{ store.connectFrom ? '点击目标节点' : '点击起点节点' }} · Esc 退出
@@ -131,7 +147,7 @@ async function onDrop(e: DragEvent) {
   flex: 1;
   min-height: 0;
   background: var(--canvas-bg);
-  background-image: radial-gradient(#d3d6de 1px, transparent 1px);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 .leafer-view {
@@ -149,6 +165,13 @@ async function onDrop(e: DragEvent) {
 .canvas-wrap.hand .leafer-view:active {
   cursor: grabbing;
 }
+.props-toggle {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  z-index: 20;
+  box-shadow: 0 4px 14px var(--shadow);
+}
 .fs-bar {
   position: absolute;
   top: 14px;
@@ -160,7 +183,7 @@ async function onDrop(e: DragEvent) {
   gap: 2px;
   padding: 6px 10px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--overlay-bg);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
 }
 .fs-bar .el-button {
@@ -169,7 +192,7 @@ async function onDrop(e: DragEvent) {
 }
 .fs-bar .el-button.on {
   color: var(--primary);
-  background: #e8edff;
+  background: var(--active-strong);
 }
 .fs-bar .zoom {
   min-width: 64px;
@@ -226,7 +249,7 @@ async function onDrop(e: DragEvent) {
   list-style: none;
   min-width: 210px;
   font-size: 14px;
-  background: #fff;
+  background: var(--card-bg);
   border-radius: 8px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.15);
 }

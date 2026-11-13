@@ -5,6 +5,19 @@ import { getEditor, useEditorStore } from '@/stores/editor'
 import { uploadFile } from '@/api'
 import { DEFAULT_FONT } from '@/core/editor'
 import { linearFill } from '@/core/paint'
+import { TEXT_3D_PRESETS, css3DShadow } from '@/core/text3d'
+
+/** 3D 预设卡片的预览底色（让白字 / 浅色字可见） */
+const PREVIEW_BG: Record<string, string> = {
+  classic: '#fff7ed',
+  gold: '#1f2937',
+  candy: '#fdf2f8',
+  neon: '#0f172a',
+  outline: '#e5e7eb',
+  long: '#3b82f6',
+  retro: '#fee2e2',
+  up: '#bfdbfe',
+}
 
 const store = useEditorStore()
 const fontInput = ref<HTMLInputElement>()
@@ -61,6 +74,15 @@ async function onFont(e: Event) {
       </div>
     </div>
     <div class="panel-section">
+      <div class="panel-title">3D 立体字 <span class="muted small">选中后可在右侧调厚度、方向、颜色</span></div>
+      <div class="grid2">
+        <div v-for="p in TEXT_3D_PRESETS" :key="p.key" class="t3d-card" :style="{ background: PREVIEW_BG[p.key] }" :title="p.label" @click="getEditor().addText3D(p)">
+          <span class="t3d-text" :style="{ ...p.css, textShadow: css3DShadow(p.t3d, 0.22) }">{{ p.text.text }}</span>
+          <span class="t3d-name">{{ p.label }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="panel-section">
       <div class="panel-title">自定义字体</div>
       <el-button class="w-full" :loading="fontLoading" @click="fontInput?.click()"><el-icon><Upload /></el-icon>&nbsp;上传字体 (ttf/otf/woff)</el-button>
       <input ref="fontInput" type="file" accept=".ttf,.otf,.woff,.woff2" hidden @change="onFont" />
@@ -81,7 +103,7 @@ async function onFont(e: Event) {
   cursor: pointer;
 }
 .add:hover {
-  background: #e8edff;
+  background: var(--active-strong);
 }
 .add.title {
   font-size: 22px;
@@ -102,7 +124,7 @@ async function onFont(e: Event) {
   font-weight: 600;
 }
 .style-card:hover {
-  background: #e8edff;
+  background: var(--active-strong);
 }
 .fonts {
   margin-top: 10px;
@@ -111,5 +133,39 @@ async function onFont(e: Event) {
   padding: 6px 0;
   font-size: 16px;
   border-bottom: 1px dashed var(--border);
+}
+.small {
+  font-weight: normal;
+}
+.t3d-card {
+  position: relative;
+  height: 84px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  transition: transform 0.15s;
+}
+.t3d-card:hover {
+  transform: translateY(-2px);
+}
+.t3d-text {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  margin-top: -14px;
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+.t3d-name {
+  position: absolute;
+  bottom: 4px;
+  font-size: 11px;
+  color: #475569;
+  background: rgba(255, 255, 255, 0.75);
+  border-radius: 8px;
+  padding: 0 6px;
 }
 </style>

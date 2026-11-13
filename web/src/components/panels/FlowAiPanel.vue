@@ -43,7 +43,7 @@ async function generate() {
       请在 <code>server/.env</code> 中填写 <code>GRSAI_API_KEY</code> 后重启后端。
     </el-alert>
     <div class="panel-section">
-      <div class="panel-title">✨ AI 生成流程图</div>
+      <div class="panel-title"><span class="ai-title"><el-icon class="sec-icon"><MagicStick /></el-icon>AI 生成流程图</span></div>
       <el-radio-group v-model="form.kind" class="kind">
         <el-radio-button value="flow">业务流程图</el-radio-button>
         <el-radio-button value="industrial">工业工艺流程图</el-radio-button>
@@ -92,12 +92,19 @@ async function generate() {
 }
 .gen {
   margin-top: 8px;
-  background: linear-gradient(90deg, #6a5cff, #b45cff);
-  border: none;
 }
 code {
   background: rgba(0, 0, 0, 0.06);
   padding: 0 4px;
   border-radius: 3px;
+}
+.ai-title {
+  display: inline-flex;
+  align-items: center;
+}
+.sec-icon {
+  margin-right: 8px;
+  font-size: 17px;
+  color: var(--primary);
 }
 </style>

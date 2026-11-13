@@ -7,6 +7,7 @@ import { buildShadow, parseShadow } from '@/core/paint'
 import { aiApi } from '@/api'
 import FillEditor from '../FillEditor.vue'
 import FlowProps from './FlowProps.vue'
+import { DEFAULT_3D, type Text3D } from '@/core/text3d'
 
 const store = useEditorStore()
 const sel = computed(() => store.selection!)
@@ -49,6 +50,22 @@ const shadow = computed(() => parseShadow(p.value.shadow))
 function setShadow(patch: Partial<ReturnType<typeof parseShadow>>) {
   set({ shadow: buildShadow({ ...shadow.value, ...patch }) })
 }
+
+// ---- 3D 立体字
+const t3d = computed<Text3D | null>(() => p.value.text3d ?? null)
+function set3D(patch: Partial<Text3D> | null) {
+  if (patch === null) return ed().setText3D(null)
+  const base = t3d.value ?? { ...DEFAULT_3D, depth: Math.max(4, Math.round((p.value.fontSize ?? 100) * 0.08)) }
+  ed().setText3D({ ...base, ...patch })
+}
+const DIRS = [
+  { a: 45, l: '↘' },
+  { a: 90, l: '↓' },
+  { a: 135, l: '↙' },
+  { a: 315, l: '↗' },
+  { a: 0, l: '→' },
+  { a: 225, l: '↖' },
+]
 
 // ---- 形状蒙版
 const MASKS = [
@@ -208,6 +225,42 @@ watch(
       <FillEditor :value="p.fill" :allow-none="false" :allow-image="false" @change="(f) => set({ fill: f })" />
     </div>
 
+    <!-- 3D 立体字 -->
+    <div v-if="sel.isText" class="panel-section">
+      <div class="panel-title">
+        3D 立体
+        <el-switch :model-value="!!t3d" @change="(v: any) => set3D(v ? {} : null)" />
+      </div>
+      <template v-if="t3d">
+        <div class="row">
+          <label>厚度</label>
+          <el-slider :model-value="t3d.depth" :min="1" :max="80" :step="0.5" style="flex: 1" @change="(v: any) => set3D({ depth: v })" />
+        </div>
+        <div class="row">
+          <label>方向</label>
+          <div class="dirs">
+            <el-button v-for="d in DIRS" :key="d.a" :type="Math.round(t3d.angle) === d.a ? 'primary' : ''" @click="set3D({ angle: d.a })">{{ d.l }}</el-button>
+          </div>
+        </div>
+        <div class="row">
+          <label>角度</label>
+          <el-slider :model-value="t3d.angle" :min="0" :max="359" style="flex: 1" @change="(v: any) => set3D({ angle: v })" />
+        </div>
+        <div class="row">
+          <label>侧面</label>
+          <el-color-picker :model-value="t3d.color" @change="(c: any) => c && set3D({ color: c })" />
+          <span class="muted small-label">渐暗</span>
+          <el-slider :model-value="t3d.shade" :min="0" :max="1" :step="0.05" style="flex: 1" @change="(v: any) => set3D({ shade: v })" />
+        </div>
+        <div class="row">
+          <label>投影</label>
+          <el-switch :model-value="t3d.soft" @change="(v: any) => set3D({ soft: v })" />
+          <el-color-picker v-if="t3d.soft" :model-value="t3d.softColor ?? 'rgba(0,0,0,0.35)'" show-alpha @change="(c: any) => c && set3D({ softColor: c })" />
+        </div>
+      </template>
+      <p v-else class="tip">开启后由多层阴影叠出立体侧面，可调厚度、方向和侧面颜色；左侧「文字」面板有 8 种立体字预设。</p>
+    </div>
+
     <!-- 填充 -->
     <div v-if="!sel.isText && !sel.isLine && !sel.isGroup && !special" class="panel-section">
       <div class="panel-title">{{ sel.isImage ? '图片' : '填充' }}</div>
@@ -280,12 +333,13 @@ watch(
         <label>模糊</label>
         <el-slider :model-value="p.blur" :min="0" :max="60" style="flex: 1" @change="(v: any) => set({ blur: v || undefined })" />
       </div>
-      <div class="row">
+      <p v-if="t3d" class="tip">已开启 3D 立体，阴影由「3D 立体」设置控制。</p>
+      <div v-if="!t3d" class="row">
         <label>阴影</label>
         <el-switch :model-value="shadow.enabled" @change="(v: any) => setShadow({ enabled: v })" />
         <el-color-picker v-if="shadow.enabled" :model-value="shadow.color" show-alpha @change="(c: any) => setShadow({ color: c ?? 'rgba(0,0,0,0.3)' })" />
       </div>
-      <div v-if="shadow.enabled" class="grid3">
+      <div v-if="shadow.enabled && !t3d" class="grid3">
         <el-input-number :model-value="shadow.x" :controls="false" @change="(v: any) => setShadow({ x: v ?? 0 })"><template #prefix>X</template></el-input-number>
         <el-input-number :model-value="shadow.y" :controls="false" @change="(v: any) => setShadow({ y: v ?? 0 })"><template #prefix>Y</template></el-input-number>
         <el-input-number :model-value="shadow.blur" :min="0" :controls="false" @change="(v: any) => setShadow({ blur: v ?? 0 })"><template #prefix>糊</template></el-input-number>
@@ -363,6 +417,20 @@ watch(
   line-height: 1.5;
 }
 .polish-opt:hover {
-  background: #e3e9ff;
+  background: var(--drop-bg);
+}
+.dirs {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  flex: 1;
+}
+.dirs .el-button {
+  margin: 0;
+  padding: 0;
+}
+.small-label {
+  font-size: 12px;
+  white-space: nowrap;
 }
 </style>

@@ -264,12 +264,12 @@ const fmt = (t: number) => new Date(t * 1000).toLocaleString()
   background: var(--hover);
 }
 .f-item.active {
-  background: #e8edff;
+  background: var(--active-strong);
   color: var(--primary);
 }
 .f-item.drop {
   border-color: var(--primary);
-  background: #dbe4ff;
+  background: var(--drop-bg);
 }
 .f-name {
   flex: 1;

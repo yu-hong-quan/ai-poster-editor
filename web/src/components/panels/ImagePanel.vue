@@ -272,7 +272,7 @@ function onDropToFolder(e: DragEvent, target: string) {
   border-radius: 10px;
   border: 1px dashed var(--border);
   cursor: pointer;
-  color: #5b6475;
+  color: var(--label);
 }
 .drop-tag.active {
   border-style: solid;
@@ -280,7 +280,7 @@ function onDropToFolder(e: DragEvent, target: string) {
   color: var(--primary);
 }
 .drop-tag.on {
-  background: #dbe4ff;
+  background: var(--drop-bg);
   border-color: var(--primary);
 }
 .filter-bar,
@@ -332,7 +332,7 @@ function onDropToFolder(e: DragEvent, target: string) {
   top: 4px;
   font-size: 10px;
   color: #fff;
-  background: linear-gradient(90deg, #6a5cff, #b45cff);
+  background: var(--primary);
   border-radius: 4px;
   padding: 0 4px;
 }

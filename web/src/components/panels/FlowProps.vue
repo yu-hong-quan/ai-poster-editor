@@ -181,6 +181,6 @@ const multipleNodes = computed(() => sel.value.count > 1)
 }
 .style.active {
   border-color: var(--primary);
-  background: #f0f4ff;
+  background: var(--active-bg);
 }
 </style>

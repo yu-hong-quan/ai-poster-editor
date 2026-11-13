@@ -204,7 +204,7 @@ async function generatePalette() {
     <el-collapse v-model="active">
       <!-- 一键生成 -->
       <el-collapse-item name="poster">
-        <template #title><span class="sec-title">✨ 一键生成海报</span></template>
+        <template #title><span class="sec-title"><el-icon class="sec-icon"><MagicStick /></el-icon>一键生成海报</span></template>
         <el-input v-model="poster.topic" type="textarea" :rows="3" placeholder="描述你的海报，例如：周末咖啡店新品拿铁买一送一，温暖秋日氛围" />
         <div class="row mt">
           <label>风格</label>
@@ -231,7 +231,7 @@ async function generatePalette() {
 
       <!-- 文案 -->
       <el-collapse-item name="copy">
-        <template #title><span class="sec-title">✍️ AI 文案</span></template>
+        <template #title><span class="sec-title"><el-icon class="sec-icon"><EditPen /></el-icon>AI 文案</span></template>
         <el-input v-model="copy.topic" placeholder="主题，例如：618 手机大促" />
         <div class="row mt">
           <el-input v-model="copy.style" placeholder="语气 / 风格（可选）" />
@@ -253,7 +253,7 @@ async function generatePalette() {
 
       <!-- 生图 -->
       <el-collapse-item name="image">
-        <template #title><span class="sec-title">🎨 AI 生图</span></template>
+        <template #title><span class="sec-title"><el-icon class="sec-icon"><Picture /></el-icon>AI 生图</span></template>
         <el-input v-model="gen.prompt" type="textarea" :rows="4" placeholder="描述画面，例如：一杯冒着热气的拿铁，木质桌面，窗外秋日暖阳，胶片质感" />
         <div class="row mt">
           <el-button :loading="gen.optimizing" @click="optimizePrompt"><el-icon><MagicStick /></el-icon>&nbsp;优化提示词</el-button>
@@ -299,7 +299,7 @@ async function generatePalette() {
 
       <!-- 配色 -->
       <el-collapse-item name="palette">
-        <template #title><span class="sec-title">🌈 AI 配色</span></template>
+        <template #title><span class="sec-title"><el-icon class="sec-icon"><Brush /></el-icon>AI 配色</span></template>
         <div class="row">
           <el-input v-model="pal.topic" placeholder="主题/情绪，例如：清爽夏日" />
           <el-button type="primary" :loading="pal.loading" @click="generatePalette">生成</el-button>
@@ -323,6 +323,12 @@ async function generatePalette() {
 .alert {
   margin: 10px 0;
 }
+.sec-icon {
+  margin-right: 8px;
+  font-size: 17px;
+  color: var(--primary);
+  vertical-align: -3px;
+}
 .sec-title {
   font-weight: 600;
   font-size: 13px;
@@ -332,8 +338,6 @@ async function generatePalette() {
 }
 .gen-btn {
   margin-top: 4px;
-  background: linear-gradient(90deg, #6a5cff, #b45cff);
-  border: none;
 }
 .variant {
   margin-top: 10px;
@@ -350,18 +354,18 @@ async function generatePalette() {
   display: none;
 }
 .v-line:hover {
-  background: #e3e9ff;
+  background: var(--drop-bg);
 }
 .v-line.title {
   font-size: 16px;
   font-weight: 700;
 }
 .v-line.sub {
-  color: #444;
+  color: var(--label);
 }
 .v-line.body {
   font-size: 12px;
-  color: #666;
+  color: var(--label);
 }
 .tags {
   display: flex;

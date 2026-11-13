@@ -2,16 +2,65 @@
   --bg: #f3f4f7;
   --panel: #ffffff;
   --border: #e5e7eb;
+  --border-strong: #c5cbe0;
   --text: #1f2329;
   --muted: #8a8f99;
   --primary: #4f7cff;
   --canvas-bg: #e9ebf0;
+  --dot: #d3d6de;
   --hover: #f2f4f8;
   --label: #5b6475;
+  --active-bg: #f0f4ff;
+  --active-strong: #e8edff;
+  --drop-bg: #dbe4ff;
+  --card-bg: #ffffff;
+  --overlay-bg: rgba(255, 255, 255, 0.96);
+  --sketch: #cbd5e1;
+  --sketch-strong: #64748b;
+  --shadow: rgba(15, 23, 42, 0.12);
+  /* Element Plus 主色与项目主色统一（含悬停 / 浅色背景等色阶） */
+  --el-color-primary: #4f7cff;
+  --el-color-primary-light-3: #84a3ff;
+  --el-color-primary-light-5: #a7beff;
+  --el-color-primary-light-7: #cad8ff;
+  --el-color-primary-light-8: #dce5ff;
+  --el-color-primary-light-9: #edf2ff;
+  --el-color-primary-dark-2: #3f63cc;
+  color-scheme: light;
   /* 左右面板宽度 */
   --left-w: 340px;
   --right-w: 340px;
   --el-border-radius-base: 6px;
+}
+/* 黑夜主题：html.dark 同时启用 Element Plus 的暗色变量 */
+html.dark {
+  --bg: #121316;
+  --panel: #1b1c20;
+  --border: #2c2e34;
+  --border-strong: #3b3e46;
+  --text: #e5e7eb;
+  --muted: #8b919c;
+  --label: #a6acb6;
+  --primary: #6b8fff;
+  --canvas-bg: #0e0f11;
+  --dot: #26282d;
+  --hover: #24262b;
+  --active-bg: #1d2740;
+  --active-strong: #233154;
+  --drop-bg: #2a3a64;
+  --card-bg: #23252a;
+  --overlay-bg: rgba(35, 37, 42, 0.96);
+  --sketch: #3a3d45;
+  --sketch-strong: #6b7280;
+  --shadow: rgba(0, 0, 0, 0.45);
+  --el-color-primary: #6b8fff;
+  --el-color-primary-light-3: #5a75cc;
+  --el-color-primary-light-5: #485d9e;
+  --el-color-primary-light-7: #354470;
+  --el-color-primary-light-8: #2c3858;
+  --el-color-primary-light-9: #222a40;
+  --el-color-primary-dark-2: #8aa5ff;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body, #app { margin: 0; height: 100%; overflow: hidden; }
@@ -36,6 +85,26 @@ body {
 .el-input-number.w-full, .w-full { width: 100% !important; }
 .scroll-y { overflow-y: auto; }
 .scroll-y::-webkit-scrollbar { width: 6px; }
-.scroll-y::-webkit-scrollbar-thumb { background: #d4d7de; border-radius: 3px; }
+.scroll-y::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
 .muted { color: var(--muted); }
 .tip { font-size: 13px; color: var(--muted); line-height: 1.7; margin: 12px 0 0; }
+
+/* 主题切换时颜色过渡 */
+body, .topbar, .left-panel, .right-panel, .bottom, .canvas-wrap { transition: background-color 0.2s, border-color 0.2s, color 0.2s; }
+
+/* ================= 平板 / 触摸屏 ================= */
+html, body { overscroll-behavior: none; }
+@media (max-width: 1366px) {
+  :root { --left-w: 300px; --right-w: 320px; }
+}
+@media (hover: none) {
+  /* 悬停才显示的操作按钮在触摸屏上常显 */
+  .tpl-del, .tpl-menu, .f-menu, .card .menu, .card .del, .img .ops, .stop .rm, .layer .actions { opacity: 1 !important; visibility: visible !important; display: flex !important; }
+  .f-item .f-count { display: none !important; }
+  /* 界面元素不被长按选中文字（输入框除外） */
+  .left-panel, .right-panel, .topbar, .page-bar, .ctx-menu { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .left-panel input, .left-panel textarea, .right-panel input, .right-panel textarea { -webkit-user-select: text; user-select: text; }
+  .scroll-y { -webkit-overflow-scrolling: touch; }
+  .ctx-menu li { padding: 12px 18px !important; }
+  .layer { height: 44px !important; }
+}

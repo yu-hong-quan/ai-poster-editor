@@ -38,14 +38,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="layout">
+  <div class="layout" :class="{ compact: store.compact, narrow: store.narrow, touch: store.touch }">
     <TopBar class="top" />
     <LeftPanel class="left" />
     <main class="center canvas-stage">
       <CanvasArea @ready="onCanvasReady" />
       <PageBar />
     </main>
-    <RightPanel class="right" />
+    <RightPanel class="right" :class="{ drawer: store.compact, open: store.rightOpen }" />
+    <!-- 紧凑布局下打开属性抽屉时的遮罩，点击关闭 -->
+    <div v-if="store.compact && store.rightOpen" class="drawer-mask" @click="store.rightOpen = false"></div>
   </div>
 </template>
 
@@ -58,6 +60,34 @@ onBeforeUnmount(() => {
     'top top top'
     'left center right';
   height: 100vh;
+  height: 100dvh;
+}
+/* 紧凑布局（平板 / 小窗口）：右侧面板不占列 */
+.layout.compact {
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    'top top'
+    'left center';
+}
+.right.drawer {
+  position: fixed;
+  top: 60px;
+  right: 0;
+  bottom: 0;
+  width: min(var(--right-w), 88vw);
+  z-index: 40;
+  transform: translateX(100%);
+  transition: transform 0.22s ease;
+  box-shadow: -8px 0 28px var(--shadow);
+}
+.right.drawer.open {
+  transform: none;
+}
+.drawer-mask {
+  position: fixed;
+  inset: 60px 0 0 0;
+  z-index: 39;
+  background: rgba(0, 0, 0, 0.18);
 }
 .top {
   grid-area: top;

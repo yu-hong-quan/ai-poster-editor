@@ -7,6 +7,7 @@ import LayerPanel from './panels/LayerPanel.vue'
 
 const store = useEditorStore()
 const tab = ref<'props' | 'layers'>('props')
+defineExpose({ tab })
 </script>
 
 <template>
@@ -14,6 +15,7 @@ const tab = ref<'props' | 'layers'>('props')
     <div class="tabs">
       <div class="tab" :class="{ active: tab === 'props' }" @click="tab = 'props'">属性</div>
       <div class="tab" :class="{ active: tab === 'layers' }" @click="tab = 'layers'">图层</div>
+      <div v-if="store.compact" class="close" @click="store.rightOpen = false"><el-icon :size="18"><Close /></el-icon></div>
     </div>
     <div class="body scroll-y">
       <template v-if="tab === 'props'">
@@ -54,5 +56,12 @@ const tab = ref<'props' | 'layers'>('props')
 .body {
   flex: 1;
   min-height: 0;
+}
+.close {
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  color: var(--muted);
+  cursor: pointer;
 }
 </style>

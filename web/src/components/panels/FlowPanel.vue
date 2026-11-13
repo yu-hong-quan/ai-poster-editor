@@ -75,7 +75,7 @@ async function loadExample(spec: FlowSpec, name: string) {
       <div class="shape-grid">
         <div v-for="s in basic" :key="s.key" class="shape" :title="s.label" draggable="true" @dragstart="onDragStart($event, s.key)" @click="add(s.key)">
           <svg :viewBox="preview(s).view" :width="preview(s).w" :height="preview(s).h">
-            <path :d="preview(s).d" :fill="s.fill" stroke="#475569" :stroke-width="Math.max(s.w, s.h) / 40" />
+            <path :d="preview(s).d" :fill="s.fill" class="pv-flow" :stroke-width="Math.max(s.w, s.h) / 40" />
           </svg>
           <span>{{ s.label }}</span>
         </div>
@@ -87,7 +87,7 @@ async function loadExample(spec: FlowSpec, name: string) {
       <div class="shape-grid">
         <div v-for="s in industrial" :key="s.key" class="shape" :title="s.label" draggable="true" @dragstart="onDragStart($event, s.key)" @click="add(s.key)">
           <svg :viewBox="preview(s).view" :width="preview(s).w" :height="preview(s).h">
-            <path :d="preview(s).d" fill="#fff" stroke="#111827" :stroke-width="Math.max(s.w, s.h) / 40" />
+            <path :d="preview(s).d" class="pv-ind" :stroke-width="Math.max(s.w, s.h) / 40" />
           </svg>
           <span>{{ s.label }}</span>
         </div>
@@ -132,16 +132,24 @@ async function loadExample(spec: FlowSpec, name: string) {
   background: var(--hover);
   cursor: pointer;
   font-size: 11px;
-  color: #5b6475;
+  color: var(--label);
   text-align: center;
   line-height: 1.1;
 }
 .shape svg {
   flex-shrink: 0;
 }
+/* 预览图形跟随主题：描边用文字色，工业符号底色用卡片色 */
+.pv-flow {
+  stroke: var(--sketch-strong);
+}
+.pv-ind {
+  stroke: currentColor;
+  fill: var(--card-bg);
+}
 .shape:hover {
   color: var(--primary);
-  background: #e8edff;
+  background: var(--active-strong);
 }
 .example {
   padding: 8px 10px;
@@ -158,6 +166,6 @@ async function loadExample(spec: FlowSpec, name: string) {
   font-size: 12px;
 }
 .example:hover {
-  background: #e8edff;
+  background: var(--active-strong);
 }
 </style>

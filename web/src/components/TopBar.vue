@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import HandIcon from './icons/HandIcon.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getEditor, useEditorStore } from '@/stores/editor'
 import { GESTURE_LIST, SHORTCUT_LIST } from '@/core/shortcuts'
 import ExportDialog from './dialogs/ExportDialog.vue'
+import BrandLogo from './BrandLogo.vue'
+import MenuBar from './MenuBar.vue'
+import AboutDialog from './dialogs/AboutDialog.vue'
 import PresentMode from './dialogs/PresentMode.vue'
 import PosterListDialog from './dialogs/PosterListDialog.vue'
 import NewPosterDialog from './dialogs/NewPosterDialog.vue'
@@ -17,6 +21,7 @@ const showList = ref(false)
 const showNew = ref(false)
 const showKeys = ref(false)
 const showSaveTemplate = ref(false)
+const showAbout = ref(false)
 const fileInput = ref<HTMLInputElement>()
 
 async function confirmDiscard() {
@@ -73,45 +78,37 @@ function onCommand(cmd: string) {
     store.title = store.title + ' 副本'
     store.save()
   }
+  if (cmd === 'save') store.save()
+  if (cmd === 'export') showExport.value = true
   if (cmd === 'keys') showKeys.value = true
+  if (cmd === 'about') showAbout.value = true
 }
+
+const THEME_LABEL = { light: '浅色', dark: '黑夜', auto: '跟随系统' } as const
 
 const zoomText = () => Math.round(store.zoom * 100) + '%'
 </script>
 
 <template>
-  <header class="topbar">
-    <div class="brand">
-      <span class="logo">✦</span>
-      <span>AI 设计</span>
+  <header class="topbar" :class="{ narrow: store.narrow, compact: store.compact }">
+    <div class="brand" title="关于绘境" @click="showAbout = true">
+      <BrandLogo :size="30" />
+      <span class="brand-name">绘境</span>
     </div>
 
-    <el-dropdown trigger="click" @command="onCommand">
-      <el-button text>文件 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
-      <template #dropdown>
-        <el-dropdown-menu>
-          <el-dropdown-item command="new" :icon="'DocumentAdd'">新建（海报 / PPT / 流程图）</el-dropdown-item>
-          <el-dropdown-item command="open" :icon="'FolderOpened'">我的作品</el-dropdown-item>
-          <el-dropdown-item command="saveAs" :icon="'CopyDocument'" divided>另存为副本</el-dropdown-item>
-          <el-dropdown-item command="template" :icon="'Collection'">保存为模板</el-dropdown-item>
-          <el-dropdown-item command="importJson" :icon="'Upload'" divided>导入 JSON</el-dropdown-item>
-          <el-dropdown-item command="exportJson" :icon="'Download'">导出 JSON</el-dropdown-item>
-          <el-dropdown-item command="keys" :icon="'Key'" divided>快捷键与手势</el-dropdown-item>
-        </el-dropdown-menu>
-      </template>
-    </el-dropdown>
+    <MenuBar @command="onCommand" />
 
-    <el-tag class="doc-type" effect="plain" round>{{ store.docDef.label }}</el-tag>
+    <el-tag class="doc-type narrow-hide" effect="plain" round>{{ store.docDef.label }}</el-tag>
     <el-input v-model="store.title" class="title" placeholder="作品名称" @change="store.dirty = true" />
 
     <div class="tools">
-      <el-tooltip content="选择工具 V"><el-button text :class="{ 'tool-on': !store.handMode }" @click="getEditor().setHandMode(false)"><el-icon><Pointer /></el-icon></el-button></el-tooltip>
-      <el-tooltip content="抓手工具 H（拖动平移画布）"><el-button text :class="{ 'tool-on': store.handMode }" @click="getEditor().setHandMode(!store.handMode)">✋</el-button></el-tooltip>
+      <el-tooltip content="选择工具 V"><el-button text class="narrow-hide" :class="{ 'tool-on': !store.handMode }" @click="getEditor().setHandMode(false)"><el-icon><Pointer /></el-icon></el-button></el-tooltip>
+      <el-tooltip content="抓手工具 H（拖动平移画布）"><el-button text :class="{ 'tool-on': store.handMode }" @click="getEditor().setHandMode(!store.handMode)"><el-icon><HandIcon /></el-icon></el-button></el-tooltip>
       <el-divider direction="vertical" />
       <el-tooltip content="撤销 Ctrl+Z"><el-button text :disabled="!store.canUndo" @click="getEditor().undo()"><el-icon><RefreshLeft /></el-icon></el-button></el-tooltip>
       <el-tooltip content="重做 Ctrl+Y"><el-button text :disabled="!store.canRedo" @click="getEditor().redo()"><el-icon><RefreshRight /></el-icon></el-button></el-tooltip>
       <el-divider direction="vertical" />
-      <el-tooltip content="缩小"><el-button text @click="getEditor().zoomOut()"><el-icon><ZoomOut /></el-icon></el-button></el-tooltip>
+      <el-tooltip content="缩小"><el-button text class="zoom-step" @click="getEditor().zoomOut()"><el-icon><ZoomOut /></el-icon></el-button></el-tooltip>
       <el-dropdown trigger="click" @command="(v: number) => (v ? getEditor().zoomTo(v) : getEditor().zoomFit())">
         <el-button text class="zoom">{{ zoomText() }}</el-button>
         <template #dropdown>
@@ -121,22 +118,35 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
           </el-dropdown-menu>
         </template>
       </el-dropdown>
-      <el-tooltip content="放大"><el-button text @click="getEditor().zoomIn()"><el-icon><ZoomIn /></el-icon></el-button></el-tooltip>
+      <el-tooltip content="放大"><el-button text class="zoom-step" @click="getEditor().zoomIn()"><el-icon><ZoomIn /></el-icon></el-button></el-tooltip>
+      <el-dropdown trigger="click" @command="(m: any) => store.setThemeMode(m)">
+        <el-button text :title="'主题：' + THEME_LABEL[store.themeMode]">
+          <el-icon><component :is="store.darkMode ? 'Moon' : 'Sunny'" /></el-icon>
+        </el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item v-for="(l, m) in THEME_LABEL" :key="m" :command="m" :class="{ 'is-active': store.themeMode === m }">
+              <el-icon><component :is="m === 'light' ? 'Sunny' : m === 'dark' ? 'Moon' : 'Monitor'" /></el-icon>{{ l }}
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
       <el-tooltip content="画布全屏 F"><el-button text @click="store.toggleCanvasFullscreen()"><el-icon><FullScreen /></el-icon></el-button></el-tooltip>
     </div>
 
     <div class="actions">
-      <span v-if="store.dirty" class="muted unsaved">未保存</span>
-      <el-button @click="onNew"><el-icon><DocumentAdd /></el-icon>&nbsp;新建</el-button>
-      <el-button @click="onOpenList"><el-icon><FolderOpened /></el-icon>&nbsp;我的作品</el-button>
-      <el-button :loading="store.saving" @click="store.save()"><el-icon><Finished /></el-icon>&nbsp;保存</el-button>
-      <el-button v-if="store.docType === 'ppt'" @click="store.presenting = true"><el-icon><VideoPlay /></el-icon>&nbsp;放映</el-button>
-      <el-button type="primary" @click="showExport = true"><el-icon><Download /></el-icon>&nbsp;导出</el-button>
+      <span v-if="store.dirty && !store.compact" class="muted unsaved">未保存</span>
+      <el-button @click="onNew"><el-icon><DocumentAdd /></el-icon><span class="btn-text">&nbsp;新建</span></el-button>
+      <el-button @click="onOpenList"><el-icon><FolderOpened /></el-icon><span class="btn-text">&nbsp;我的作品</span></el-button>
+      <el-button :loading="store.saving" @click="store.save()"><el-icon><Finished /></el-icon><span class="btn-text">&nbsp;保存</span></el-button>
+      <el-button v-if="store.docType === 'ppt'" @click="store.presenting = true"><el-icon><VideoPlay /></el-icon><span class="btn-text">&nbsp;放映</span></el-button>
+      <el-button type="primary" @click="showExport = true"><el-icon><Download /></el-icon><span class="btn-text">&nbsp;导出</span></el-button>
     </div>
 
     <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="importJson" />
     <ExportDialog v-model="showExport" />
     <PresentMode />
+    <AboutDialog v-model="showAbout" />
     <PosterListDialog v-model="showList" :confirm-discard="confirmDiscard" />
     <NewPosterDialog v-model="showNew" />
     <SaveTemplateDialog v-model="showSaveTemplate" @saved="store.templatesVersion++" />
@@ -175,22 +185,17 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
   border-bottom: 1px solid var(--border);
 }
 .brand {
+  cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-weight: 700;
-  font-size: 17px;
+  font-size: 18px;
+  letter-spacing: 2px;
 }
-.logo {
-  display: inline-flex;
-  width: 30px;
-  height: 30px;
-  font-size: 16px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 7px;
-  color: #fff;
-  background: linear-gradient(135deg, #6a5cff, #ff6fb1);
+.brand svg {
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 6px rgba(79, 124, 255, 0.35));
 }
 .title {
   width: 240px;
@@ -207,16 +212,27 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
 }
 .tools {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+.tools .el-button {
+  margin: 0;
+}
+.title {
+  flex-shrink: 1;
+  min-width: 96px;
+}
+.actions {
+  flex-shrink: 0;
 }
 .zoom {
   min-width: 56px;
 }
 .tool-on {
   color: var(--primary);
-  background: #e8edff;
+  background: var(--active-strong);
 }
 .actions {
   display: flex;
@@ -228,6 +244,37 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
 }
 .tools .el-button {
   font-size: 16px;
+}
+/* 紧凑 / 窄屏：缩短标题，按钮只显示图标 */
+.topbar.compact .title {
+  width: 160px;
+}
+.topbar.compact .brand-name {
+  display: none;
+}
+.topbar.narrow .title {
+  width: 110px;
+}
+/* 紧凑布局（平板横屏等）右侧操作按钮只显示图标 */
+.topbar.compact .actions :deep(.btn-text) {
+  display: none;
+}
+.topbar.compact .actions .el-button {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+.topbar.narrow .narrow-hide {
+  display: none;
+}
+.topbar.narrow .zoom-step {
+  display: none;
+}
+.topbar.narrow {
+  gap: 8px;
+  padding: 0 10px;
+}
+.topbar.narrow .tools .el-divider {
+  display: none;
 }
 .unsaved {
   font-size: 12px;

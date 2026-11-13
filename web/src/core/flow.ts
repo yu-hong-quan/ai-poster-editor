@@ -225,7 +225,7 @@ export class FlowManager {
     const c: Connector = new Connector(this.ed.app as any, {
       from,
       to,
-      // 按两节点相对位置固定出入边：上下关系走 底→顶，左右关系走 右→左
+      // 初始出入边：上下关系走 底→顶，左右关系走 右→左（节点移动后动态更新，见下方 update 包装）
       opt1: { side: side1 },
       opt2: { side: side2 },
       routeType: data.route,
@@ -252,6 +252,18 @@ export class FlowManager {
     c.editable = true
     // 连线只能被选中（改样式 / 删除），不能直接移动或缩放
     ;(c as any).editConfig = { moveable: false, resizeable: false, rotateable: false, skewable: false }
+    // 出入边随节点相对位置动态变化：每次重新计算路径前按当前位置更新 opt1 / opt2
+    // （插件以节点包围盒为缓存 key，节点移动后才会进入这里重算，开销很小）
+    const opts = (c as any).options
+    const rawUpdate = (c as any).update.bind(c)
+    ;(c as any).update = () => {
+      if (from.parent && to.parent) {
+        const [s1, s2] = this.sidesFor(from, to)
+        opts.opt1 = { ...(opts.opt1 ?? {}), side: s1 }
+        opts.opt2 = { ...(opts.opt2 ?? {}), side: s2 }
+      }
+      return rawUpdate()
+    }
     // 插件内部的端点手柄只在 point 模式使用，却停在 (0,0) 撑大连线的包围盒（选框从画板左上角开始），
     // 节点模式下不需要，直接移出分组
     for (const h of [(c as any).fromHandle, (c as any).toHandle]) if (h?.parent === c) h.remove()

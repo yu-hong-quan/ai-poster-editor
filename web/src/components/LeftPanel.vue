@@ -34,7 +34,7 @@ watch(
         <span>{{ t.label }}</span>
       </div>
     </nav>
-    <section v-show="store.leftTab" class="content scroll-y">
+    <section v-show="store.leftTab" class="content scroll-y" :class="{ floating: store.compact }">
       <template v-if="store.leftTab === 'ai'">
         <AiPanel v-if="store.docType === 'poster'" />
         <PptAiPanel v-else-if="store.docType === 'ppt'" />
@@ -52,6 +52,7 @@ watch(
 
 <style scoped>
 .left-panel {
+  position: relative;
   display: flex;
   background: var(--panel);
   border-right: 1px solid var(--border);
@@ -77,13 +78,21 @@ watch(
 }
 .tab.active {
   color: var(--primary);
-  background: #f0f4ff;
-}
-.tab.ai.active,
-.tab.ai:hover {
-  color: #7b4dff;
+  background: var(--active-bg);
 }
 .content {
   width: var(--left-w);
+}
+/* 紧凑布局：面板浮在画布上，不挤压画布 */
+.content.floating {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  bottom: 0;
+  z-index: 35;
+  width: min(var(--left-w), 80vw);
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  box-shadow: 8px 0 28px var(--shadow);
 }
 </style>

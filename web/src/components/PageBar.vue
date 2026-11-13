@@ -130,7 +130,7 @@ const thumbStyle = () => {
 .thumb {
   border-radius: 4px;
   border: 2px solid var(--border);
-  background: #fff;
+  background: var(--card-bg);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -151,7 +151,7 @@ const thumbStyle = () => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #5b6475;
+  color: var(--label);
 }
 .page.active .pname {
   color: var(--primary);

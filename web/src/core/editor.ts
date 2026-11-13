@@ -2,6 +2,7 @@ import { App, Frame, UI, Group, RenderEvent, EditorEvent, EditorScaleEvent, Poin
 import { History } from './history'
 import { isCoarsePointer } from './gestures'
 import { Snapper } from './snap'
+import { build3DShadow, type Text3D, type Text3DPreset } from './text3d'
 import { FlowManager, flowNodeData, isConnector, isFlowNode, labelOf, labelPosOf, shapeOf } from './flow'
 import { imageFill, parseFill, luminance } from './paint'
 import type { LayerNode, SelectionInfo } from './types'
@@ -439,6 +440,7 @@ export class PosterEditor {
     if (ui.tag === 'Text') {
       const t = ui as any
       Object.assign(props, {
+        text3d: t.data?.text3d ?? null,
         text: t.text,
         fontFamily: t.fontFamily,
         fontSize: t.fontSize,
@@ -931,6 +933,45 @@ export class PosterEditor {
       if (s.stroke) s.stroke = Math.abs(luminance(color) - bgLum) > 0.2 ? color : p.primary
     })
     this.commit()
+  }
+
+  // ------------------------------------------------------------------ 3D 立体字
+
+  /** 设置 / 取消选中文字的 3D 立体效果（null 取消） */
+  setText3D(t: Text3D | null) {
+    for (const ui of this.selected.filter((u) => u.tag === 'Text')) {
+      const data = { ...((ui as any).data ?? {}) }
+      if (t) data.text3d = { ...t }
+      else delete data.text3d
+      ;(ui as any).data = data
+      ;(ui as any).shadow = t ? build3DShadow(t) : undefined
+    }
+    this.commit()
+    this.emit('change')
+  }
+
+  /** 按预设添加一段 3D 立体字（字号按画板宽度换算） */
+  addText3D(preset: Text3DPreset) {
+    const { width: W, height: H } = this.size
+    const k = W / 1080
+    const fontSize = Math.round(120 * k)
+    const t3d = { ...preset.t3d, depth: Math.round(preset.t3d.depth * k * 10) / 10 }
+    const width = Math.round(W * 0.84)
+    const extra: any = { ...preset.text }
+    if (extra.strokeWidth) extra.strokeWidth = Math.max(1, Math.round(extra.strokeWidth * k))
+    return this.add({
+      tag: 'Text',
+      x: Math.round((W - width) / 2),
+      y: Math.round(H * 0.4),
+      width,
+      fontSize,
+      textAlign: 'center',
+      fontFamily: DEFAULT_FONT,
+      lineHeight: { type: 'percent', value: 1.3 },
+      ...extra,
+      shadow: build3DShadow(t3d),
+      data: { text3d: t3d },
+    } as IUIInputData)
   }
 
   // ------------------------------------------------------------------ 流程图

@@ -69,7 +69,7 @@ async function fillImages(slides: SlideContent[]) {
       请在 <code>server/.env</code> 中填写 <code>GRSAI_API_KEY</code> 后重启后端。
     </el-alert>
     <div class="panel-section">
-      <div class="panel-title">✨ AI 生成整套 PPT</div>
+      <div class="panel-title"><span class="ai-title"><el-icon class="sec-icon"><MagicStick /></el-icon>AI 生成整套 PPT</span></div>
       <el-input v-model="form.topic" type="textarea" :rows="4" placeholder="主题与要点，例如：2026 年度部门工作总结，包含业绩回顾、重点项目、问题与改进、明年计划" />
       <div class="row mt">
         <label>页数</label>
@@ -109,12 +109,19 @@ async function fillImages(slides: SlideContent[]) {
 }
 .gen {
   margin-top: 8px;
-  background: linear-gradient(90deg, #6a5cff, #b45cff);
-  border: none;
 }
 code {
   background: rgba(0, 0, 0, 0.06);
   padding: 0 4px;
   border-radius: 3px;
+}
+.ai-title {
+  display: inline-flex;
+  align-items: center;
+}
+.sec-icon {
+  margin-right: 8px;
+  font-size: 17px;
+  color: var(--primary);
 }
 </style>

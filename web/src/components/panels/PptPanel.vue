@@ -66,7 +66,7 @@ const SKETCH: Record<SlideLayout, string[]> = {
   aspect-ratio: 16 / 9;
   border-radius: 6px;
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--card-bg);
   padding: 8px 10px;
   display: flex;
   flex-direction: column;
@@ -79,7 +79,7 @@ const SKETCH: Record<SlideLayout, string[]> = {
 }
 .sketch i {
   display: block;
-  background: #cbd5e1;
+  background: var(--sketch);
   border-radius: 2px;
   height: 5px;
 }
@@ -89,7 +89,7 @@ const SKETCH: Record<SlideLayout, string[]> = {
 .sketch .title {
   width: 55%;
   height: 7px;
-  background: #64748b;
+  background: var(--sketch-strong);
 }
 .sketch .line {
   width: 80%;
@@ -132,13 +132,13 @@ const SKETCH: Record<SlideLayout, string[]> = {
 }
 .sketch .cols2 {
   grid-template-columns: 1fr 1fr;
-  background-image: linear-gradient(90deg, #e2e8f0 48%, transparent 48%, transparent 52%, #e2e8f0 52%) !important;
+  background-image: linear-gradient(90deg, var(--sketch) 48%, transparent 48%, transparent 52%, var(--sketch) 52%) !important;
 }
 .sketch .cols3 {
-  background-image: linear-gradient(90deg, #e2e8f0 31%, transparent 31%, transparent 34.5%, #e2e8f0 34.5%, #e2e8f0 65.5%, transparent 65.5%, transparent 69%, #e2e8f0 69%) !important;
+  background-image: linear-gradient(90deg, var(--sketch) 31%, transparent 31%, transparent 34.5%, var(--sketch) 34.5%, var(--sketch) 65.5%, transparent 65.5%, transparent 69%, var(--sketch) 69%) !important;
 }
 .sketch .imgtext {
-  background-image: linear-gradient(90deg, transparent 52%, #e2e8f0 52%) !important;
+  background-image: linear-gradient(90deg, transparent 52%, var(--sketch) 52%) !important;
 }
 .themes {
   display: grid;

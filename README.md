@@ -1,4 +1,6 @@
-# AI 设计编辑器（海报 / PPT / 流程图）
+# 绘境 Huijing — AI 设计工作台（海报 / PPT / 流程图）
+
+<img src="web/public/icon.svg" width="72" alt="绘境 logo" />
 
 > 完整的设计说明、API 参考、部署与维护信息见 [项目文档.md](项目文档.md)。
 

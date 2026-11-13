@@ -153,7 +153,7 @@ const ALIGNS = [
   top: -5px;
   right: -5px;
   font-size: 10px;
-  background: #fff;
+  background: var(--card-bg);
   border-radius: 50%;
   border: 1px solid var(--border);
   cursor: pointer;
@@ -188,7 +188,7 @@ const ALIGNS = [
   width: 14px;
   height: 14px;
   border-radius: 3px;
-  background: #e3e6ec;
+  background: var(--sketch);
   cursor: pointer;
 }
 .align-grid span.on {

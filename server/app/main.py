@@ -1,3 +1,4 @@
+import mimetypes
 import time
 from contextlib import asynccontextmanager
 import uuid
@@ -18,7 +19,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="AI Poster Editor API", lifespan=lifespan)
+app = FastAPI(title="绘境 Huijing API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.CORS_ORIGINS,
@@ -414,6 +415,8 @@ async def ai_image_result(task_id: str):
 def health():
     return {"ok": True, "time": time.time()}
 
+
+mimetypes.add_type("application/manifest+json", ".webmanifest")  # PWA 清单
 
 # 生产环境：如果前端已构建（web/dist），由后端直接托管，单进程即可部署
 _DIST = config.BASE_DIR.parent / "web" / "dist"

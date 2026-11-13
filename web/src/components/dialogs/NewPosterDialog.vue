@@ -91,11 +91,11 @@ async function create() {
   padding: 14px 12px;
   cursor: pointer;
   text-align: center;
-  color: #5b6475;
+  color: var(--label);
 }
 .type.active {
   border-color: var(--primary);
-  background: #f0f4ff;
+  background: var(--active-bg);
   color: var(--primary);
 }
 .tname {
@@ -122,7 +122,7 @@ async function create() {
 }
 .preset.active {
   border-color: var(--primary);
-  background: #f0f4ff;
+  background: var(--active-bg);
 }
 .shape-box {
   height: 60px;
@@ -132,7 +132,7 @@ async function create() {
   margin-bottom: 6px;
 }
 .shape {
-  border: 2px solid #c5cbe0;
+  border: 2px solid var(--border-strong);
   border-radius: 3px;
 }
 .pname {

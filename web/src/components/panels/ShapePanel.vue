@@ -82,13 +82,13 @@ function addDeco(d: (typeof decos)[number]) {
   justify-content: center;
   height: 48px;
   border-radius: 6px;
-  color: #5b6475;
+  color: var(--label);
   background: var(--hover);
   cursor: pointer;
 }
 .shape:hover {
   color: var(--primary);
-  background: #e8edff;
+  background: var(--active-strong);
 }
 .colors {
   display: flex;

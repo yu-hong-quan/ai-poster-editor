@@ -5,6 +5,7 @@ import { PosterEditor, blankPage } from '@/core/editor'
 import { loadFonts } from '@/core/fonts'
 import { uid, type CustomFont, type DocType, type LayerNode, type PageData, type PosterDoc, type SelectionInfo } from '@/core/types'
 import { DOC_TYPES } from '@/core/docTypes'
+import { getThemeMode, isDark, saveThemeMode, watchSystemTheme, type ThemeMode } from '@/core/theme'
 import { applyThemeToJson, buildSlide, getTheme, slidesToPages, type SlideContent, type SlideLayout } from '@/core/ppt'
 import { aiApi, posterApi, templateApi, uploadFile, type AiConfig } from '@/api'
 
@@ -30,6 +31,39 @@ export const useEditorStore = defineStore('editor', () => {
   const notes = ref('')
   /** 放映模式 */
   const presenting = ref(false)
+  // ---------------------------------------------------------------- 响应式布局（平板）
+
+  /** 视口宽度；< 1200 为紧凑布局（面板改为抽屉），< 1100 为窄屏（顶栏只显示图标） */
+  const viewportW = ref(window.innerWidth)
+  const compact = computed(() => viewportW.value < 1200)
+  const narrow = computed(() => viewportW.value < 1100)
+  /** 触摸为主的设备 */
+  const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
+  /** 紧凑布局下右侧属性抽屉是否打开 */
+  const rightOpen = ref(false)
+  const onResize = () => {
+    const wasCompact = compact.value
+    viewportW.value = window.innerWidth
+    // 从紧凑切回宽屏时抽屉状态复位
+    if (wasCompact && !compact.value) rightOpen.value = false
+    // 布局变化后画布容器尺寸变了，重新适应
+    setTimeout(() => core?.zoomFit(), 200)
+  }
+  window.addEventListener('resize', onResize)
+  window.addEventListener('orientationchange', onResize)
+
+  /** 主题：浅色 / 深色 / 跟随系统 */
+  const themeMode = ref<ThemeMode>(getThemeMode())
+  const darkMode = ref(isDark(themeMode.value))
+  function setThemeMode(mode: ThemeMode) {
+    themeMode.value = mode
+    saveThemeMode(mode)
+    darkMode.value = isDark(mode)
+  }
+  watchSystemTheme(
+    () => themeMode.value,
+    () => (darkMode.value = isDark(themeMode.value)),
+  )
   /** 画布区全屏 */
   const canvasFullscreen = ref(false)
   const connectMode = ref(false)
@@ -476,6 +510,14 @@ export const useEditorStore = defineStore('editor', () => {
     presenting,
     canvasFullscreen,
     toggleCanvasFullscreen,
+    themeMode,
+    darkMode,
+    setThemeMode,
+    viewportW,
+    compact,
+    narrow,
+    touch,
+    rightOpen,
     connectMode,
     connectFrom,
     setNotes,
