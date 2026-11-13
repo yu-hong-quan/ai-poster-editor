@@ -1,14 +1,21 @@
-"""极简 SQLite 存储：用户、登录会话、作品、模板、分组、素材。
+"""数据存储：用户、登录会话、作品、模板、分组、素材、访问统计。
+
+支持两种数据库，业务 SQL 只写一份：
+- 配置了 DATABASE_URL（postgresql://…）时使用 PostgreSQL（线上推荐，可用 Navicat 等远程管理）；
+- 未配置时使用 SQLite 文件 data/poster.db（本地开发零配置）。
 
 除用户与会话外，所有数据都按 user_id 隔离：每个账号只能看到和修改自己的内容。
 """
+import atexit
 import json
 import sqlite3
 import time
 import uuid
 from contextlib import contextmanager
 
-from .config import DB_PATH
+from .config import DATABASE_URL, DB_PATH
+
+IS_PG = bool(DATABASE_URL)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -71,8 +78,102 @@ CREATE TABLE IF NOT EXISTS templates (
 OWNED_TABLES = ("posters", "folders", "assets", "templates")
 
 
+class Row(tuple):
+    """与 sqlite3.Row 用法一致的行对象：既能按下标 r[0] 取值，也能按列名 r["col"] 取值，dict(r) 得到字典"""
+
+    _keys: tuple = ()
+
+    def __getitem__(self, k):
+        if isinstance(k, str):
+            return tuple.__getitem__(self, self._keys.index(k))
+        return tuple.__getitem__(self, k)
+
+    def keys(self):
+        return self._keys
+
+
+class _PgCursor:
+    def __init__(self, cur):
+        self._cur = cur
+        self.rowcount = cur.rowcount
+
+    def _wrap(self, r):
+        if r is None:
+            return None
+        row = Row(r)
+        row._keys = tuple(d.name for d in self._cur.description)
+        return row
+
+    def fetchone(self):
+        return self._wrap(self._cur.fetchone())
+
+    def fetchall(self):
+        return [self._wrap(r) for r in self._cur.fetchall()]
+
+    def __iter__(self):
+        return iter(self.fetchall())
+
+
+class _PgConn:
+    """把 PostgreSQL 连接包装成 sqlite3 连接的用法：? 占位符、execute 返回游标、executemany"""
+
+    def __init__(self, c):
+        self._c = c
+
+    @staticmethod
+    def _sql(sql: str) -> str:
+        return sql.replace("%", "%%").replace("?", "%s")
+
+    def execute(self, sql: str, args=()):
+        cur = self._c.cursor()
+        cur.execute(self._sql(sql), args)
+        return _PgCursor(cur)
+
+    def executemany(self, sql: str, seq):
+        cur = self._c.cursor()
+        cur.executemany(self._sql(sql), list(seq))
+        return _PgCursor(cur)
+
+    def executescript(self, script: str):
+        for stmt in script.split(";"):
+            if stmt.strip():
+                self._c.execute(stmt)
+
+
+_pool = None
+
+if IS_PG:
+    import psycopg
+    from psycopg_pool import ConnectionPool
+
+    IntegrityError: tuple = (sqlite3.IntegrityError, psycopg.IntegrityError)
+else:
+    IntegrityError = (sqlite3.IntegrityError,)
+
+
+def _get_pool():
+    global _pool
+    if _pool is None:
+        # 连接池：最少 1 个、最多 10 个连接；check 保证取出的连接仍可用（云数据库会断开空闲连接）
+        _pool = ConnectionPool(
+            DATABASE_URL,
+            min_size=1,
+            max_size=10,
+            kwargs={"connect_timeout": 10, "application_name": "huijing"},
+            check=ConnectionPool.check_connection,
+            open=True,
+        )
+        atexit.register(close)  # 进程退出时关闭连接池（脚本场景）
+    return _pool
+
+
 @contextmanager
 def conn():
+    if IS_PG:
+        # 退出时自动提交；出错自动回滚
+        with _get_pool().connection() as c:
+            yield _PgConn(c)
+        return
     c = sqlite3.connect(DB_PATH)
     c.row_factory = sqlite3.Row
     try:
@@ -82,13 +183,28 @@ def conn():
         c.close()
 
 
-def _cols(c: sqlite3.Connection, table: str) -> set[str]:
+def close() -> None:
+    global _pool
+    if _pool is not None:
+        _pool.close()
+        _pool = None
+
+
+def _cols(c, table: str) -> set[str]:
+    if IS_PG:
+        rows = c.execute("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?", (table,))
+        return {r[0] for r in rows}
     return {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
+
+
+def _schema() -> str:
+    # PostgreSQL 的 REAL 是单精度，时间戳会丢精度，改用双精度
+    return SCHEMA.replace(" REAL", " DOUBLE PRECISION") if IS_PG else SCHEMA
 
 
 def init_db() -> None:
     with conn() as c:
-        c.executescript(SCHEMA)
+        c.executescript(_schema())
         # 旧库迁移
         cols = _cols(c, "posters")
         if "folder_id" not in cols:
@@ -110,7 +226,7 @@ def doc_type_of(data: dict) -> str:
     return t if t in ("poster", "ppt", "flowchart") else "poster"
 
 
-def _row(r: sqlite3.Row | None, with_data: bool = True) -> dict | None:
+def _row(r, with_data: bool = True) -> dict | None:
     if r is None:
         return None
     d = dict(r)
@@ -195,13 +311,13 @@ def record_visit(visitor: str) -> None:
             count = now - r["last_at"] >= PV_GAP
             c.execute("UPDATE visit_log SET last_at=? WHERE day=? AND visitor=?", (now, day, visitor))
         if count:
-            c.execute("INSERT INTO daily_pv (day, pv) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET pv = pv + 1", (day,))
+            c.execute("INSERT INTO daily_pv (day, pv) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET pv = daily_pv.pv + 1", (day,))
 
 
 def visit_stats(days: int = 7) -> dict:
     today = time.strftime("%Y-%m-%d")
     with conn() as c:
-        total_pv = c.execute("SELECT COALESCE(SUM(pv), 0) FROM daily_pv").fetchone()[0]
+        total_pv = int(c.execute("SELECT COALESCE(SUM(pv), 0) FROM daily_pv").fetchone()[0])
         total_uv = c.execute("SELECT COUNT(DISTINCT visitor) FROM visit_log").fetchone()[0]
         pv = dict(c.execute("SELECT day, pv FROM daily_pv ORDER BY day DESC LIMIT ?", (days,)).fetchall())
         uv = dict(c.execute("SELECT day, COUNT(*) FROM visit_log GROUP BY day ORDER BY day DESC LIMIT ?", (days,)).fetchall())
@@ -385,7 +501,7 @@ def folder_exists(uid: str, fid: str, kind: str) -> bool:
 def add_asset(uid: str | None, url: str, ai: bool = False, folder_id: str | None = None) -> None:
     with conn() as c:
         c.execute(
-            "INSERT OR IGNORE INTO assets (url, folder_id, ai, created_at, user_id) VALUES (?,?,?,?,?)",
+            "INSERT INTO assets (url, folder_id, ai, created_at, user_id) VALUES (?,?,?,?,?) ON CONFLICT (url) DO NOTHING",
             (url, folder_id, int(ai), time.time(), uid),
         )
 

@@ -9,6 +9,8 @@ load_dotenv(BASE_DIR / ".env")
 DATA_DIR = BASE_DIR / "data"
 UPLOAD_DIR = DATA_DIR / "uploads"
 DB_PATH = DATA_DIR / "poster.db"
+# PostgreSQL 连接串（postgresql://用户:密码@地址:5432/库名）；留空则使用上面的 SQLite 文件
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 GRSAI_API_KEY = os.getenv("GRSAI_API_KEY", "").strip()

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# 服务器部署脚本：拉取 GHCR 镜像并启动绘境
-# 用法：在 /home/www/ai-poster-editor 目录执行 ./deploy.sh
-# 首次需登录 GHCR（仓库与镜像均为私有）：GHCR_TOKEN=<PAT> ./deploy.sh login
+# 服务器部署脚本：拉取镜像并启动绘境（网站 + 独立 PostgreSQL）
+# 用法：在 /home/www/ai-poster-editor 目录执行
+#   ./deploy.sh            拉取最新镜像并启动
+#   ./deploy.sh login      首次登录 GHCR（需 GHCR_TOKEN=<PAT>）
+#   ./deploy.sh migrate    把旧的 SQLite 数据（data/poster.db）导入 PostgreSQL（可重复执行）
+#   ./deploy.sh backup     备份数据库 + 上传文件到 backups/
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,7 +12,7 @@ cd "$SCRIPT_DIR"
 
 GHCR_USER="${GHCR_USER:-yu-hong-quan}"
 IMAGE="ghcr.io/yu-hong-quan/ai-poster-editor:latest"
-PORT=8090
+PORT=18090
 
 cmd_login() {
   if [[ -z "${GHCR_TOKEN:-}" ]]; then
@@ -21,17 +24,31 @@ cmd_login() {
   echo "==> GHCR 登录成功"
 }
 
-cmd_deploy() {
+check_env() {
   command -v docker >/dev/null 2>&1 || { echo "错误: 未安装 docker"; exit 1; }
   docker compose version >/dev/null 2>&1 || { echo "错误: 未安装 docker compose 插件"; exit 1; }
   [[ -f docker-compose.yml ]] || { echo "错误: 当前目录缺少 docker-compose.yml"; exit 1; }
   if [[ ! -f .env ]]; then
-    echo "错误: 缺少 .env，请先: cp .env.docker.example .env && vim .env（填写 GRSAI_API_KEY）"
+    echo "错误: 缺少 .env，请先: cp .env.docker.example .env 并填写"
     exit 1
   fi
+  local pw
+  pw="$(grep -E '^POSTGRES_PASSWORD=' .env | tail -1 | cut -d= -f2- || true)"
+  if [[ -z "$pw" || "$pw" == *请改* ]]; then
+    echo "错误: .env 中未设置 POSTGRES_PASSWORD（数据库密码，只用字母和数字，建议 20 位以上）"
+    echo "      可用此命令生成: openssl rand -hex 16"
+    exit 1
+  fi
+  if [[ ! "$pw" =~ ^[A-Za-z0-9]+$ ]]; then
+    echo "错误: POSTGRES_PASSWORD 只能包含字母和数字（特殊字符会破坏数据库连接串）"
+    exit 1
+  fi
+}
 
-  mkdir -p data/uploads
-  # 容器以 appuser(uid 10001) 运行，需要对 data 目录有写权限（入口脚本也会再修正一次）
+cmd_deploy() {
+  check_env
+  mkdir -p data/uploads pgdata
+  # 网站容器以 appuser(uid 10001) 运行，需要对 data 目录有写权限（入口脚本也会再修正一次）
   chown -R 10001:10001 data 2>/dev/null || echo "==> 警告: 无法修改 data 目录属主，请执行: sudo chown -R 10001:10001 $SCRIPT_DIR/data"
 
   echo "==> [ai-poster-editor] 检查能否拉取镜像 $IMAGE ..."
@@ -40,35 +57,64 @@ cmd_deploy() {
     echo "无法访问 GHCR 镜像（镜像为私有，需先登录）："
     echo "  GHCR_TOKEN=<GitHub_PAT> ./deploy.sh login   # PAT 勾选 read:packages，用户名 $GHCR_USER"
     echo "  ./deploy.sh"
-    echo ""
-    echo "并确认 GitHub Actions「Build and Push ai-poster-editor」已成功推送。"
     exit 1
   fi
 
   echo "==> [ai-poster-editor] 拉取镜像..."
   docker compose pull
-  echo "==> [ai-poster-editor] 启动容器..."
+  echo "==> [ai-poster-editor] 启动容器（数据库就绪后再启动网站）..."
   docker compose up -d
 
   echo "==> [ai-poster-editor] 等待启动..."
-  for _ in $(seq 1 15); do
+  for _ in $(seq 1 30); do
     if curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null; then
       echo "==> [ai-poster-editor] /api/health 正常：http://127.0.0.1:$PORT"
       docker compose ps
+      if [[ -f data/poster.db && ! -f data/.migrated ]]; then
+        echo ""
+        echo "==> 检测到旧的 SQLite 数据 data/poster.db，执行 ./deploy.sh migrate 导入 PostgreSQL"
+      fi
       echo "==> 完成"
       return
     fi
     sleep 2
   done
-  echo "==> [ai-poster-editor] 警告: /api/health 未通过，请执行: docker compose logs -f ai-poster-editor"
+  echo "==> [ai-poster-editor] 警告: /api/health 未通过，请执行: docker compose logs -f"
   docker compose ps
+}
+
+cmd_migrate() {
+  check_env
+  if [[ ! -f data/poster.db ]]; then
+    echo "没有找到 data/poster.db，无需迁移"
+    exit 0
+  fi
+  echo "==> 导入 data/poster.db 到 PostgreSQL（已存在的记录会跳过，不会修改原文件）..."
+  docker compose exec ai-poster-editor python -m app.migrate_sqlite
+  touch data/.migrated
+  echo "==> 迁移完成。原 SQLite 文件保留在 data/poster.db，确认无误后可自行删除。"
+}
+
+cmd_backup() {
+  check_env
+  mkdir -p backups
+  local ts
+  ts="$(date +%F-%H%M%S)"
+  echo "==> 备份数据库..."
+  docker compose exec -T db pg_dump -U huijing -d huijing --no-owner | gzip > "backups/db-$ts.sql.gz"
+  echo "==> 备份上传文件..."
+  tar czf "backups/uploads-$ts.tgz" data/uploads
+  ls -lh "backups/db-$ts.sql.gz" "backups/uploads-$ts.tgz"
+  echo "==> 完成。恢复数据库：gunzip -c backups/db-$ts.sql.gz | docker compose exec -T db psql -U huijing -d huijing"
 }
 
 case "${1:-deploy}" in
   login) cmd_login ;;
   deploy | "") cmd_deploy ;;
+  migrate) cmd_migrate ;;
+  backup) cmd_backup ;;
   *)
-    echo "用法: ./deploy.sh [deploy|login]"
+    echo "用法: ./deploy.sh [deploy|login|migrate|backup]"
     exit 1
     ;;
 esac

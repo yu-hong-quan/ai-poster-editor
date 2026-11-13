@@ -1,6 +1,5 @@
 import mimetypes
 import re
-import sqlite3
 import time
 from contextlib import asynccontextmanager
 import uuid
@@ -23,6 +22,7 @@ async def lifespan(_: FastAPI):
     db.init_db()
     _sync_assets()
     yield
+    db.close()
 
 
 app = FastAPI(title="绘境 Huijing API", lifespan=lifespan)
@@ -97,7 +97,7 @@ def register(body: RegisterIn):
     nickname = body.nickname.strip() or (f"绘境用户{account[-4:]}" if field == "phone" else account.split("@")[0][:16])
     try:
         user = db.create_user(field, account, auth.hash_password(body.password), nickname)
-    except sqlite3.IntegrityError:  # 并发注册同一账号
+    except db.IntegrityError:  # 并发注册同一账号
         raise HTTPException(409, "该账号已注册，请直接登录")
     return _auth_result(user)
 

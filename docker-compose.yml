@@ -1,4 +1,5 @@
 # 服务器部署：放在 /home/www/ai-poster-editor/，与 .env、deploy.sh 同目录
+# 两个容器：ai-poster-editor（网站）+ ai-poster-editor-db（本项目独立的 PostgreSQL）
 services:
   ai-poster-editor:
     image: ghcr.io/yu-hong-quan/ai-poster-editor:latest
@@ -6,17 +7,50 @@ services:
     restart: always
     # 只监听本机，由宝塔 Nginx 反代对外（域名 + HTTPS）
     ports:
-      - "127.0.0.1:8090:8000"
+      - "127.0.0.1:18090:8000"
     env_file:
       - .env
+    environment:
+      # 连接同一 compose 内的数据库（服务名 db），密码取自 .env 的 POSTGRES_PASSWORD
+      DATABASE_URL: postgresql://huijing:${POSTGRES_PASSWORD:?请在 .env 中设置 POSTGRES_PASSWORD}@db:5432/huijing
     volumes:
-      # SQLite 数据库 + 上传的图片 / 头像 / 字体，更新镜像不会丢失
+      # 上传的图片 / 头像 / 字体（以及迁移前的 SQLite 文件），更新镜像不会丢失
       - ./data:/app/server/data
+    depends_on:
+      db:
+        condition: service_healthy
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
 
-  # 自动更新由服务器上唯一的共享 Watchtower 负责（见 DEPLOY.md）。Watchtower 启动时会删除同机其他实例，
-  # 因此不能在各项目的 compose 中各带一个。
+  db:
+    image: postgres:17-alpine
+    container_name: ai-poster-editor-db
+    restart: always
+    environment:
+      POSTGRES_DB: huijing
+      POSTGRES_USER: huijing
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 中设置 POSTGRES_PASSWORD}
+      TZ: Asia/Shanghai
+      PGTZ: Asia/Shanghai
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+    # 只监听服务器本机：Navicat 通过 SSH 通道连接 127.0.0.1:15432，不对公网开放
+    ports:
+      - "127.0.0.1:15432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U huijing -d huijing"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # 自动更新由服务器上唯一的共享 Watchtower 负责（只更新 ai-poster-editor，数据库镜像不自动升级）。
+  # Watchtower 启动时会删除同机其他实例，因此不能在各项目的 compose 中各带一个。
