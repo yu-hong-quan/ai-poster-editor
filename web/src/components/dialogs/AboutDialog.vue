@@ -37,7 +37,7 @@ async function copy(text: string) {
 </script>
 
 <template>
-  <el-dialog v-model="visible" width="min(560px, 92vw)" class="about-dialog guest-allow" append-to-body>
+  <el-dialog v-model="visible" width="min(800px, 94vw)" top="5vh" class="about-dialog guest-allow" append-to-body>
     <div class="hero">
       <BrandLogo :size="72" />
       <div>
@@ -144,7 +144,7 @@ async function copy(text: string) {
 }
 .features {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: 10px;
   margin-top: 12px;
 }
