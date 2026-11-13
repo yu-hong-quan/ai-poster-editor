@@ -103,8 +103,10 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
 
     <MenuBar @command="onCommand" />
 
-    <el-tag class="doc-type narrow-hide" effect="plain" round>{{ store.docDef.label }}</el-tag>
-    <el-input v-model="store.title" class="title" placeholder="作品名称" @change="store.dirty = true" />
+    <template v-if="!store.showStart">
+      <el-tag class="doc-type narrow-hide" effect="plain" round>{{ store.docDef.label }}</el-tag>
+      <el-input v-model="store.title" class="title" placeholder="作品名称" @change="store.dirty = true" />
+    </template>
 
     <div class="tools">
       <el-tooltip content="选择工具 V"><el-button text class="narrow-hide guest-allow" :class="{ 'tool-on': !store.handMode }" @click="getEditor().setHandMode(false)"><el-icon><Pointer /></el-icon></el-button></el-tooltip>

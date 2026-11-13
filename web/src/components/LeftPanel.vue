@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { useEditorStore, getEditor } from '@/stores/editor'
+import { useEditorStore } from '@/stores/editor'
 import { useAuthStore } from '@/stores/auth'
 import UserAvatar from './auth/UserAvatar.vue'
 import UserDialog from './auth/UserDialog.vue'
@@ -27,9 +27,7 @@ function openUser() {
 /** 退出登录：跳转登录页，并换成空白作品（避免继续显示上一个账号的作品） */
 async function onLogout() {
   await auth.logout()
-  const { width, height } = getEditor().size
-  await store.newDoc(store.docType, width, height)
-  store.saveDraft()
+  await store.backToStart()
 }
 
 function toggle(key: string) {

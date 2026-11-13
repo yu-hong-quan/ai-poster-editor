@@ -6,6 +6,7 @@ import LeftPanel from './components/LeftPanel.vue'
 import CanvasArea from './components/CanvasArea.vue'
 import RightPanel from './components/RightPanel.vue'
 import PageBar from './components/PageBar.vue'
+import StartScreen from './components/StartScreen.vue'
 import { useEditorStore, getEditor } from './stores/editor'
 import { bindShortcuts } from './core/shortcuts'
 import { uploadFile } from './api'
@@ -66,9 +67,7 @@ watch(
 )
 
 async function resetDoc() {
-  const { width, height } = getEditor().size
-  await store.newDoc(store.docType, width, height)
-  store.saveDraft()
+  await store.backToStart()
 }
 
 async function onCanvasReady(view: HTMLElement) {
@@ -108,6 +107,8 @@ onBeforeUnmount(() => {
     <RightPanel class="right" :class="{ drawer: store.compact, open: store.rightOpen }" />
     <!-- 紧凑布局下打开属性抽屉时的遮罩，点击关闭 -->
     <div v-if="store.compact && store.rightOpen" class="drawer-mask" @click="store.rightOpen = false"></div>
+    <!-- 首次进入：选择要创建的设计类型 -->
+    <StartScreen v-if="store.showStart" />
   </div>
   <!-- 登录 / 注册页覆盖在设计页之上（设计页保持挂载，返回时无需重新初始化画布） -->
   <LoginPage v-if="auth.route === 'login' || auth.route === 'register'" />

@@ -98,6 +98,8 @@ export const useEditorStore = defineStore('editor', () => {
   /** AI 是否可用；配置未加载完时视为不可用 */
   const aiEnabled = computed(() => !!aiConfig.value?.enabled)
   const leftTab = ref('templates')
+  /** 是否显示「选择设计类型」开始页（首次进入 / 退出登录、换账号后） */
+  const showStart = ref(false)
   /** 模板列表变化时自增，通知模板面板刷新 */
   const templatesVersion = ref(0)
 
@@ -148,11 +150,13 @@ export const useEditorStore = defineStore('editor', () => {
     })
 
     const draft = readDraft()
-    if (draft) {
+    if (draft && !draft.start) {
       await loadDoc(draft.doc, { title: draft.title, posterId: draft.posterId })
       dirty.value = draft.dirty ?? false
     } else {
+      // 没有草稿：先放一个空白画布，并显示开始页让用户选择设计类型
       await newDoc('poster', 1080, 1920)
+      showStart.value = true
     }
     ready.value = true
     loadAiConfig()
@@ -213,6 +217,7 @@ export const useEditorStore = defineStore('editor', () => {
 
   async function loadDoc(doc: PosterDoc, meta: { title?: string; posterId?: string | null } = {}) {
     if (!doc?.pages?.length) throw new Error('海报数据为空')
+    showStart.value = false
     pageData = doc.pages.map((p) => ({ ...p, id: p.id || uid() }))
     resetHistories()
     pages.value = pageData.map((p) => ({ id: p.id, name: p.name }))
@@ -241,6 +246,20 @@ export const useEditorStore = defineStore('editor', () => {
         : { id: uid(), name: '第 1 页', json: blankPage(width, height) }
     await loadDoc({ version: 1, type, theme: pptTheme.value, pages: [first] }, { title: def.defaultTitle, posterId: null })
     leftTab.value = def.tabs[type === 'poster' ? 1 : 1].key
+  }
+
+  /** 开始页：按所选类型（及尺寸，默认第一个预设）新建设计 */
+  async function startWith(type: DocType, size?: { width: number; height: number }) {
+    const p = size ?? DOC_TYPES[type].presets[0]
+    await newDoc(type, p.width, p.height)
+    saveDraft()
+  }
+
+  /** 回到开始页（换成空白画布并重新选择类型） */
+  async function backToStart() {
+    await newDoc('poster', 1080, 1920)
+    showStart.value = true
+    saveDraft()
   }
 
   function afterPageLoad() {
@@ -685,13 +704,13 @@ export const useEditorStore = defineStore('editor', () => {
   function saveDraft() {
     if (!core) return
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: title.value, posterId: posterId.value, dirty: dirty.value, doc: getDoc() }))
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: title.value, posterId: posterId.value, dirty: dirty.value, start: showStart.value, doc: getDoc() }))
     } catch {
       /* 存储已满或不可用时忽略 */
     }
   }
 
-  function readDraft(): { title: string; posterId: string | null; dirty?: boolean; doc: PosterDoc } | null {
+  function readDraft(): { title: string; posterId: string | null; dirty?: boolean; start?: boolean; doc: PosterDoc } | null {
     try {
       const raw = localStorage.getItem(DRAFT_KEY)
       return raw ? JSON.parse(raw) : null
@@ -702,6 +721,9 @@ export const useEditorStore = defineStore('editor', () => {
 
   return {
     ready,
+    showStart,
+    startWith,
+    backToStart,
     docType,
     docDef,
     pptTheme,
