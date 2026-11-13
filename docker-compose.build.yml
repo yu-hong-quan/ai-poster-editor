@@ -1,0 +1,16 @@
+# 本地构建调试：docker compose -f docker-compose.build.yml up -d --build
+# 浏览器打开 http://localhost:8090
+services:
+  ai-poster-editor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ai-poster-editor:local
+    container_name: ai-poster-editor-local
+    restart: unless-stopped
+    ports:
+      - "8090:8000"
+    env_file:
+      - server/.env
+    volumes:
+      - ./docker-data:/app/server/data

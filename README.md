@@ -56,6 +56,8 @@ npm run dev        # http://localhost:5173 ，/api 与 /uploads 代理到 8000
 
 ### 生产部署
 
+> 服务器 Docker 部署（GitHub Actions → GHCR → Compose + Watchtower → 宝塔 Nginx）见 [DEPLOY.md](DEPLOY.md)。
+
 ```bash
 cd web && npm run build      # 生成 web/dist
 cd ../server && uvicorn app.main:app --host 0.0.0.0 --port 8000

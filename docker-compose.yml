@@ -1,0 +1,22 @@
+# 服务器部署：放在 /home/www/ai-poster-editor/，与 .env、deploy.sh 同目录
+services:
+  ai-poster-editor:
+    image: ghcr.io/yu-hong-quan/ai-poster-editor:latest
+    container_name: ai-poster-editor
+    restart: always
+    # 只监听本机，由宝塔 Nginx 反代对外（域名 + HTTPS）
+    ports:
+      - "127.0.0.1:8090:8000"
+    env_file:
+      - .env
+    volumes:
+      # SQLite 数据库 + 上传的图片 / 头像 / 字体，更新镜像不会丢失
+      - ./data:/app/server/data
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # 自动更新由服务器上唯一的共享 Watchtower 负责（见 DEPLOY.md）。Watchtower 启动时会删除同机其他实例，
+  # 因此不能在各项目的 compose 中各带一个。
