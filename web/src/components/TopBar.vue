@@ -8,6 +8,7 @@ import { GESTURE_LIST, SHORTCUT_LIST } from '@/core/shortcuts'
 import ExportDialog from './dialogs/ExportDialog.vue'
 import BrandLogo from './BrandLogo.vue'
 import MenuBar from './MenuBar.vue'
+import ShareDialog from './dialogs/ShareDialog.vue'
 import AboutDialog from './dialogs/AboutDialog.vue'
 import PresentMode from './dialogs/PresentMode.vue'
 import PosterListDialog from './dialogs/PosterListDialog.vue'
@@ -23,6 +24,7 @@ const showNew = ref(false)
 const showKeys = ref(false)
 const showSaveTemplate = ref(false)
 const showAbout = ref(false)
+const showShare = ref(false)
 const auth = useAuthStore()
 const fileInput = ref<HTMLInputElement>()
 
@@ -84,6 +86,7 @@ function onCommand(cmd: string) {
   if (cmd === 'export') showExport.value = true
   if (cmd === 'keys') showKeys.value = true
   if (cmd === 'about') showAbout.value = true
+  if (cmd === 'share') showShare.value = true
 }
 
 const THEME_LABEL = { light: '浅色', dark: '黑夜', auto: '跟随系统' } as const
@@ -153,6 +156,7 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
     <ExportDialog v-model="showExport" />
     <PresentMode />
     <AboutDialog v-model="showAbout" />
+    <ShareDialog v-model="showShare" />
     <PosterListDialog v-model="showList" :confirm-discard="confirmDiscard" />
     <NewPosterDialog v-model="showNew" />
     <SaveTemplateDialog v-model="showSaveTemplate" @saved="store.templatesVersion++" />

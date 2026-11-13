@@ -1,3 +1,4 @@
+import { WEB_FONTS, webFontValue } from './webFonts'
 /** 一页 = 一个 Leafer Frame（画板）的 JSON */
 export type DocType = 'poster' | 'ppt' | 'flowchart'
 
@@ -23,6 +24,8 @@ export interface PosterDoc {
   theme?: string
   pages: PageData[]
   fonts?: CustomFont[]
+  /** PPT 母版：显示在每一页上的元素（JSON） */
+  master?: any[]
 }
 
 export interface LayerNode {
@@ -49,6 +52,10 @@ export interface SelectionInfo {
   childCount: number
   isFlowNode?: boolean
   isConnector?: boolean
+  isChart?: boolean
+  isSwimlane?: boolean
+  swimlane?: import('./swimlane').SwimlaneSpec
+  chart?: import('./chart').ChartSpec
   flow?: Record<string, any>
   props: Record<string, any>
 }
@@ -76,6 +83,8 @@ export const FONT_FAMILIES: { label: string; value: string }[] = [
   { label: '楷体', value: '"Kaiti SC","KaiTi","STKaiti",serif' },
   { label: '黑体', value: '"Heiti SC","SimHei",sans-serif' },
   { label: '仿宋', value: '"FangSong","STFangsong",serif' },
+  // 内置可商用字体（SIL OFL 1.1，随站点部署，按需加载用到的字）
+  ...WEB_FONTS.map((f) => ({ label: f.label, value: webFontValue(f) })),
   { label: 'Arial', value: 'Arial,Helvetica,sans-serif' },
   { label: 'Georgia', value: 'Georgia,serif' },
   { label: 'Impact', value: 'Impact,"Arial Black",sans-serif' },

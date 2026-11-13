@@ -15,8 +15,8 @@ from pathlib import Path
 from . import db
 from .config import DB_PATH
 
-TABLES = ["users", "sessions", "posters", "templates", "folders", "assets", "visit_log", "daily_pv"]
-KEYS = {"users": "id", "sessions": "token_hash", "posters": "id", "templates": "id", "folders": "id", "assets": "url", "visit_log": "day, visitor", "daily_pv": "day"}
+TABLES = ["users", "sessions", "posters", "templates", "folders", "assets", "visit_log", "daily_pv", "shares"]
+KEYS = {"users": "id", "sessions": "token_hash", "posters": "id", "templates": "id", "folders": "id", "assets": "url", "visit_log": "day, visitor", "daily_pv": "day", "shares": "token"}
 
 
 def main() -> None:

@@ -119,6 +119,36 @@ export const posterApi = {
   remove: (id: string) => request(`/api/posters/${id}`, { method: 'DELETE' }),
 }
 
+// ---------- 分享链接 ----------
+
+export interface ShareInfo {
+  token: string
+  views: number
+  created_at: number
+}
+
+export interface SharedPoster {
+  title: string
+  data: PosterDoc
+  doc_type: 'poster' | 'ppt' | 'flowchart'
+  thumbnail?: string | null
+  updated_at: number
+  author: string
+  author_avatar?: string | null
+  views: number
+}
+
+export const shareApi = {
+  get: (posterId: string) => request<{ share: ShareInfo | null }>(`/api/posters/${posterId}/share`),
+  create: (posterId: string) => post<{ share: ShareInfo }>(`/api/posters/${posterId}/share`, {}),
+  remove: (posterId: string) => request(`/api/posters/${posterId}/share`, { method: 'DELETE' }),
+  view: (token: string) => request<SharedPoster>(`/api/share/${encodeURIComponent(token)}`),
+  copy: (token: string) => post<PosterSummary>(`/api/share/${encodeURIComponent(token)}/copy`, {}),
+}
+
+/** 分享页地址 */
+export const shareUrl = (token: string) => `${location.origin}${location.pathname}#/s/${token}`
+
 // ---------- 模板 ----------
 
 export interface TemplateRecord {

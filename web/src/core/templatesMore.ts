@@ -1,4 +1,5 @@
 import { linearFill } from './paint'
+import { PHOTO_TEMPLATES } from './templatesPhoto'
 import { BUILTIN_TEMPLATES, E, R, SERIF, T, type BuiltinTemplate } from './templates'
 
 const KAI = '"Kaiti SC","KaiTi","STKaiti",serif'
@@ -285,4 +286,4 @@ const MORE_TEMPLATES: BuiltinTemplate[] = [
   },
 ]
 
-export const ALL_TEMPLATES: BuiltinTemplate[] = [...BUILTIN_TEMPLATES, ...MORE_TEMPLATES]
+export const ALL_TEMPLATES: BuiltinTemplate[] = [...BUILTIN_TEMPLATES, ...MORE_TEMPLATES, ...PHOTO_TEMPLATES]

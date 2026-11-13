@@ -11,10 +11,13 @@ import { bindShortcuts } from './core/shortcuts'
 import { uploadFile } from './api'
 import { onBeforeUnmount, watch } from 'vue'
 import LoginPage from './views/LoginPage.vue'
+import ShareView from './views/ShareView.vue'
+import PresenterView from './views/PresenterView.vue'
 import LoginPrompt from './components/auth/LoginPrompt.vue'
 import { useAuthStore } from './stores/auth'
 import { installGuestGuard } from './composables/guestGuard'
 import { reportVisit } from './core/visitor'
+import { installTouchDragDrop } from './composables/touchDragDrop'
 
 const store = useEditorStore()
 const auth = useAuthStore()
@@ -22,6 +25,8 @@ const unbind = ref<() => void>()
 
 auth.init()
 reportVisit()
+// 平板：长按素材 / 图层即可拖动（模拟 HTML5 拖放）
+const uninstallTouchDrag = installTouchDragDrop()
 // 未登录：设计页只读，任何操作都会弹出登录提示
 const uninstallGuard = installGuestGuard({
   active: () => !auth.loggedIn && auth.route === 'home',
@@ -39,7 +44,7 @@ watch(
 watch(
   () => [auth.ready, auth.loggedIn, auth.route] as const,
   ([ready, logged, route]) => {
-    if (ready && logged && route !== 'home') auth.go('home')
+    if (ready && logged && (route === 'login' || route === 'register')) auth.afterAuth()
   },
 )
 
@@ -71,6 +76,7 @@ async function onCanvasReady(view: HTMLElement) {
   unbind.value = bindShortcuts(getEditor, {
     save: () => store.save(),
     toggleFullscreen: () => store.toggleCanvasFullscreen(),
+    isActive: () => auth.route === 'home',
     pasteImage: async (file) => {
       try {
         const url = await uploadFile(file, file.name || 'paste.png')
@@ -85,6 +91,7 @@ async function onCanvasReady(view: HTMLElement) {
 window.addEventListener('beforeunload', () => store.saveDraft())
 onBeforeUnmount(() => {
   uninstallGuard()
+  uninstallTouchDrag()
   unbind.value?.()
   store.destroy()
 })
@@ -103,7 +110,9 @@ onBeforeUnmount(() => {
     <div v-if="store.compact && store.rightOpen" class="drawer-mask" @click="store.rightOpen = false"></div>
   </div>
   <!-- 登录 / 注册页覆盖在设计页之上（设计页保持挂载，返回时无需重新初始化画布） -->
-  <LoginPage v-if="auth.route !== 'home'" />
+  <LoginPage v-if="auth.route === 'login' || auth.route === 'register'" />
+  <ShareView v-else-if="auth.route === 'share'" />
+  <PresenterView v-else-if="auth.route === 'presenter'" />
   <LoginPrompt />
 </template>
 

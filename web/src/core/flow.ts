@@ -1,5 +1,5 @@
 import { Connector } from 'leafer-connector'
-import { UI, type IUI, type IUIInputData } from 'leafer-editor'
+import { DragEvent, Ellipse, PointerEvent, UI, type IUI, type IUIInputData } from 'leafer-editor'
 import dagre from '@dagrejs/dagre'
 import { FLOW_SHAPE_MAP, CONN_STYLES, type FlowShapeDef } from './flowShapes'
 import type { PosterEditor } from './editor'
@@ -23,6 +23,43 @@ export interface ConnData {
   startArrow: string
   endArrow: string
   label?: string
+  /** 固定的出线边 / 入线边（连接点）；不设则按节点相对位置自动选择 */
+  fromSide?: Side
+  toSide?: Side
+  /** 手动拖拽的拐点（画板坐标）：正交连线会经过这个点 */
+  bend?: { x: number; y: number }
+}
+
+export type Side = 'top' | 'bottom' | 'left' | 'right'
+
+/** 正交折线：从起点出发经过拐点 B 到达终点，各段保持水平 / 竖直 */
+function orthoThrough(
+  sl: { x: number; y: number },
+  sp: { x: number; y: number },
+  b: { x: number; y: number },
+  ep: { x: number; y: number },
+  el: { x: number; y: number },
+) {
+  const startHorizontal = Math.abs(sp.y - sl.y) < 0.5
+  const endHorizontal = Math.abs(ep.y - el.y) < 0.5
+  const c1 = startHorizontal ? { x: b.x, y: sp.y } : { x: sp.x, y: b.y }
+  const c2 = endHorizontal ? { x: b.x, y: ep.y } : { x: ep.x, y: b.y }
+  return [sl, sp, c1, b, c2, ep, el]
+}
+
+/** 折线的中点（按长度） */
+function polylineMid(pts: { x: number; y: number }[]) {
+  if (pts.length < 2) return pts[0] ?? { x: 0, y: 0 }
+  const seg = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y))
+  let half = seg.reduce((a, b) => a + b, 0) / 2
+  for (let i = 0; i < seg.length; i++) {
+    if (half <= seg[i] || i === seg.length - 1) {
+      const t = seg[i] ? Math.min(1, half / seg[i]) : 0
+      return { x: pts[i].x + (pts[i + 1].x - pts[i].x) * t, y: pts[i].y + (pts[i + 1].y - pts[i].y) * t }
+    }
+    half -= seg[i]
+  }
+  return pts[0]
 }
 
 export interface FlowNodeStyle {
@@ -130,6 +167,115 @@ export const labelOf = (box: IUI) => (box.children as IUI[] | undefined)?.find((
 export class FlowManager {
   constructor(private ed: PosterEditor) {}
 
+  // ---------------------------------------------------------------- 拐点手柄 / 连接点
+
+  private bendHandle: IUI | null = null
+  private bendTarget: IUI | null = null
+  private anchorDots: IUI[] = []
+
+  /** 选中单条正交连线时显示拐点手柄：拖动改变走线，双击恢复自动走线 */
+  updateBendHandle() {
+    const sel = this.ed.selected
+    const c = sel.length === 1 && isConnector(sel[0]) && (sel[0] as any).data.conn.route === 'orthogonal' ? sel[0] : null
+    this.bendTarget = c
+    if (!c) {
+      if (this.bendHandle) this.bendHandle.visible = false
+      return
+    }
+    const h = this.ensureBendHandle()
+    const route: { x: number; y: number }[] | undefined = (c as any)._route
+    const mid = route?.length ? polylineMid(route) : null
+    if (!mid) return void (h.visible = false)
+    h.x = mid.x
+    h.y = mid.y
+    h.visible = true
+  }
+
+  private ensureBendHandle(): IUI {
+    if (this.bendHandle) return this.bendHandle
+    const sky = (this.ed.app as any).sky
+    const h = new Ellipse({
+      width: 16,
+      height: 16,
+      around: 'center',
+      fill: '#ffffff',
+      stroke: '#4f7cff',
+      strokeWidth: 3,
+      cursor: 'move',
+      hitRadius: 8,
+      visible: false,
+    } as any) as unknown as IUI
+    sky.add(h)
+    h.on(DragEvent.DRAG, (e: DragEvent) => {
+      const c = this.bendTarget
+      if (!c) return
+      h.x = e.x
+      h.y = e.y
+      const p = this.frame.getInnerPoint({ x: e.x, y: e.y })
+      ;(c as any).data = { conn: { ...(c as any).data.conn, bend: { x: Math.round(p.x), y: Math.round(p.y) } } }
+      ;(c as any)._lastKey = null // 插件按节点位置缓存走线，拐点变化需清缓存强制重算
+      ;(c as any).update?.()
+    })
+    h.on(DragEvent.END, () => this.ed.commit())
+    h.on(PointerEvent.DOUBLE_TAP, () => {
+      const c = this.bendTarget
+      if (!c) return
+      const conn = { ...(c as any).data.conn }
+      delete conn.bend
+      ;(c as any).data = { conn }
+      ;(c as any)._lastKey = null // 插件按节点位置缓存走线，拐点变化需清缓存强制重算
+      ;(c as any).update?.()
+      this.ed.commit()
+      setTimeout(() => this.updateBendHandle(), 50)
+    })
+    this.bendHandle = h
+    return h
+  }
+
+  /** 节点上离世界坐标点最近的边；离边足够近时返回该边（连接点吸附），否则返回 undefined（自动） */
+  nearestSide(node: IUI, world: { x: number; y: number }): Side | undefined {
+    const p = this.frame.getInnerPoint(world)
+    const b = node.getBounds('box', this.frame)
+    const d: [Side, number][] = [
+      ['top', Math.abs(p.y - b.y) / (b.height / 2)],
+      ['bottom', Math.abs(b.y + b.height - p.y) / (b.height / 2)],
+      ['left', Math.abs(p.x - b.x) / (b.width / 2)],
+      ['right', Math.abs(b.x + b.width - p.x) / (b.width / 2)],
+    ]
+    d.sort((a, c) => a[1] - c[1])
+    return d[0][1] < 0.45 ? d[0][0] : undefined
+  }
+
+  /** 连线模式下鼠标悬停节点时显示四个连接点，高亮将要吸附的那一个 */
+  showAnchors(node: IUI | null, world?: { x: number; y: number }) {
+    const sky = (this.ed.app as any).sky
+    if (!this.anchorDots.length) {
+      for (let i = 0; i < 4; i++) {
+        const dot = new Ellipse({ width: 12, height: 12, around: 'center', fill: '#ffffff', stroke: '#4f7cff', strokeWidth: 2, hittable: false, visible: false } as any) as unknown as IUI
+        sky.add(dot)
+        this.anchorDots.push(dot)
+      }
+    }
+    if (!node) return this.anchorDots.forEach((d) => (d.visible = false))
+    const b = node.getBounds('box', this.frame)
+    const side = world ? this.nearestSide(node, world) : undefined
+    const pts: [Side, number, number][] = [
+      ['top', b.x + b.width / 2, b.y],
+      ['bottom', b.x + b.width / 2, b.y + b.height],
+      ['left', b.x, b.y + b.height / 2],
+      ['right', b.x + b.width, b.y + b.height / 2],
+    ]
+    pts.forEach(([sd, x, y], i) => {
+      const w = this.frame.getWorldPoint({ x, y })
+      const dot = this.anchorDots[i]
+      dot.x = w.x
+      dot.y = w.y
+      dot.visible = true
+      ;(dot as any).fill = sd === side ? '#4f7cff' : '#ffffff'
+      dot.scaleX = dot.scaleY = sd === side ? 1.4 : 1
+    })
+  }
+
   private get frame() {
     return this.ed.frame
   }
@@ -221,7 +367,9 @@ export class FlowManager {
     const from = this.nodeById(data.from),
       to = this.nodeById(data.to)
     if (!from || !to || from === to) return null
-    const [side1, side2] = this.sidesFor(from, to)
+    const [side1, side2] = this.sidesFor(from, to, data)
+    // onDraw 可能在构造函数内首次调用，此时 c 还未赋值，用 holder 间接引用
+    const holder: { c?: any } = {}
     const c: Connector = new Connector(this.ed.app as any, {
       from,
       to,
@@ -241,6 +389,21 @@ export class FlowManager {
       labelOnDoubleClick: true,
       updateMode: 'render',
       renderThrottleMs: 16,
+      // 记录最终走线（world 坐标），有手动拐点时让正交连线经过拐点
+      onDraw: ({ s, e, defaultResult }: any) => {
+        const conn = (holder.c?.data?.conn ?? data) as ConnData
+        let pts = defaultResult.points as { x: number; y: number }[]
+        let override: any
+        if (conn.bend && conn.route === 'orthogonal') {
+          pts = orthoThrough(s.linkPoint, s.paddingPoint, this.frame.getWorldPoint(conn.bend), e.paddingPoint, e.linkPoint)
+          override = { points: pts }
+        }
+        if (holder.c) {
+          holder.c._route = pts
+          if (this.bendTarget === holder.c) queueMicrotask(() => this.updateBendHandle())
+        }
+        return override
+      },
       onLabelChange: ({ newText }: { newText: string }) => {
         const cur = (c as any).data?.conn ?? data
         ;(c as any).data = { conn: { ...cur, label: newText } }
@@ -248,6 +411,9 @@ export class FlowManager {
       },
     } as any)
     ;(c as any).data = { conn: { ...data } }
+    holder.c = c
+    ;(c as any)._lastKey = null // 插件按节点位置缓存走线，拐点变化需清缓存强制重算
+      ;(c as any).update?.()
     c.name = '连线'
     c.editable = true
     // 连线只能被选中（改样式 / 删除），不能直接移动或缩放
@@ -258,7 +424,7 @@ export class FlowManager {
     const rawUpdate = (c as any).update.bind(c)
     ;(c as any).update = () => {
       if (from.parent && to.parent) {
-        const [s1, s2] = this.sidesFor(from, to)
+        const [s1, s2] = this.sidesFor(from, to, (c as any).data?.conn)
         opts.opt1 = { ...(opts.opt1 ?? {}), side: s1 }
         opts.opt2 = { ...(opts.opt2 ?? {}), side: s2 }
       }
@@ -270,7 +436,12 @@ export class FlowManager {
     return c
   }
 
-  private sidesFor(from: IUI, to: IUI): ['top' | 'bottom' | 'left' | 'right', 'top' | 'bottom' | 'left' | 'right'] {
+  private sidesFor(from: IUI, to: IUI, fixed?: Partial<ConnData>): [Side, Side] {
+    const [a1, a2] = this.autoSides(from, to)
+    return [fixed?.fromSide ?? a1, fixed?.toSide ?? a2]
+  }
+
+  private autoSides(from: IUI, to: IUI): [Side, Side] {
     const a = from.getBounds('box', this.frame),
       b = to.getBounds('box', this.frame)
     const dx = b.x + b.width / 2 - (a.x + a.width / 2)
@@ -493,6 +664,14 @@ export class FlowManager {
       const cy = oy + p.y + (pos === 'top' ? r.h / 2 : pos === 'bottom' ? -r.h / 2 : 0)
       n.x = Math.round(cx - (n.width ?? 0) / 2)
       n.y = Math.round(cy - (n.height ?? 0) / 2)
+    }
+    // 自动排版后手动拐点 / 固定连接点已不再合适，恢复自动走线
+    for (const c of this.connectors()) {
+      const conn = { ...(c as any).data.conn }
+      delete conn.bend
+      delete conn.fromSide
+      delete conn.toSide
+      ;(c as any).data = { conn }
     }
     this.rebuildConnectors()
     this.ed.commit()

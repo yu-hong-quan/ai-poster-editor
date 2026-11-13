@@ -5,6 +5,8 @@ import { getEditor, useEditorStore } from '@/stores/editor'
 import { FLOW_SHAPES, type FlowShapeDef } from '@/core/flowShapes'
 import { FLOW_EXAMPLES } from '@/core/flowExamples'
 import type { FlowSpec } from '@/core/flow'
+import { exportDrawio } from '@/core/drawio'
+import { ElMessage } from 'element-plus'
 
 const store = useEditorStore()
 const basic = FLOW_SHAPES.filter((s) => s.group === 'flow')
@@ -33,6 +35,15 @@ function onDragStart(e: DragEvent, key: string) {
 }
 
 const connecting = computed(() => store.connectMode)
+
+async function toDrawio() {
+  try {
+    await exportDrawio(getEditor(), store.forEachPage, store.title || 'flowchart')
+    ElMessage.success('已导出 .drawio 文件，可在 draw.io（diagrams.net）中打开，并可另存为 Visio')
+  } catch (e: any) {
+    ElMessage.error('导出失败：' + e.message)
+  }
+}
 
 async function loadExample(spec: FlowSpec, name: string) {
   if (getEditor().frame.children.length) {
@@ -64,8 +75,20 @@ async function loadExample(spec: FlowSpec, name: string) {
           </template>
         </el-dropdown>
       </div>
+      <div class="tools mt">
+        <el-dropdown trigger="click" @command="(o: 'horizontal' | 'vertical') => getEditor().addSwimlane(o)">
+          <el-button><el-icon><Grid /></el-icon>&nbsp;泳道图</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="horizontal">横向泳道（标题在左）</el-dropdown-item>
+              <el-dropdown-item command="vertical">纵向泳道（标题在上）</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-button @click="toDrawio"><el-icon><Download /></el-icon>&nbsp;导出 draw.io</el-button>
+      </div>
       <p v-if="connecting" class="tip hl">
-        {{ store.connectFrom ? '再点击目标节点完成连线（可连续点击继续连）' : '点击起点节点' }} · Esc 退出
+        {{ store.connectFrom ? '再点击目标节点完成连线' : '点击起点节点' }}；点在节点边缘会吸附到该边的连接点 · Esc 退出
       </p>
       <p v-else class="tip">选中一个节点后点击下方图形，会自动添加到其后并连线；也可选中多个节点在右侧「依次连接」。</p>
     </div>
@@ -106,6 +129,9 @@ async function loadExample(spec: FlowSpec, name: string) {
 </template>
 
 <style scoped>
+.tools.mt {
+  margin-top: 8px;
+}
 .tools {
   display: flex;
   gap: 6px;

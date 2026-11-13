@@ -144,6 +144,112 @@ export const DECORATIONS: Composite[] = [
         ]
       }),
   },
+  // ---------- 对话框 ----------
+  {
+    key: 'bubbleRound', label: '圆角对话框', css: 'linear-gradient(#fff,#fff)', preview: '对白', previewColor: '#222', w: 600, h: 300,
+    build: () => [
+      { tag: 'Path', path: 'M30 0H570Q600 0 600 30V210Q600 240 570 240H210L120 300L135 240H30Q0 240 0 210V30Q0 0 30 0Z', fill: '#ffffff', stroke: '#222222', strokeWidth: 4, strokeJoin: 'round' },
+      T('在这里输入对白', 30, 92, 540, 48, { fill: '#222222', fontWeight: 'bold' }),
+    ],
+  },
+  {
+    key: 'bubbleOval', label: '椭圆对话框', css: 'radial-gradient(ellipse 48% 40% at 50% 45%,#4f7cff 98%,transparent)', preview: 'Hi!', previewColor: '#fff', w: 600, h: 320,
+    build: () => [
+      { tag: 'Path', path: 'M380 230L470 320L330 246Z', fill: '#4f7cff' },
+      { tag: 'Ellipse', width: 600, height: 260, fill: '#4f7cff' },
+      T('你好呀！', 0, 98, 600, 60, { fill: '#ffffff', fontWeight: 'bold' }),
+    ],
+  },
+  {
+    key: 'bubbleThink', label: '思考气泡', css: 'radial-gradient(circle at 50% 40%,#e2e8f0 45%,transparent 46%)', preview: '…', previewColor: '#475569', w: 620, h: 380,
+    build: () => [
+      ...[
+        [40, 60, 240, 200],
+        [170, 0, 260, 220],
+        [340, 40, 250, 210],
+        [100, 110, 420, 190],
+      ].map(([x, y, w, h]) => ({ tag: 'Ellipse', x, y, width: w, height: h, fill: '#e2e8f0' }) as IUIInputData),
+      { tag: 'Ellipse', x: 110, y: 300, width: 44, height: 44, fill: '#e2e8f0' },
+      { tag: 'Ellipse', x: 60, y: 346, width: 26, height: 26, fill: '#e2e8f0' },
+      T('想一想……', 100, 140, 420, 52, { fill: '#475569', fontWeight: 'bold' }),
+    ],
+  },
+  // ---------- 丝带 ----------
+  {
+    key: 'ribbonBanner', label: '横幅丝带', css: 'linear-gradient(#e11d48,#e11d48) 50% 30%/80% 60% no-repeat', preview: '新春特惠', previewColor: '#fff', w: 800, h: 160,
+    build: () => [
+      { tag: 'Path', path: 'M0 40H130V160H0L45 100Z', fill: '#be123c' },
+      { tag: 'Path', path: 'M800 40H670V160H800L755 100Z', fill: '#be123c' },
+      { tag: 'Path', path: 'M80 120L130 160V120Z', fill: '#881337' },
+      { tag: 'Path', path: 'M720 120L670 160V120Z', fill: '#881337' },
+      { tag: 'Rect', x: 80, width: 640, height: 120, fill: linearFill(['#f43f5e', '#e11d48'], 90) },
+      T('新春特惠', 80, 30, 640, 60, { fill: '#ffffff', fontWeight: 'bold', letterSpacing: 10 }),
+    ],
+  },
+  {
+    key: 'ribbonBookmark', label: '书签丝带', css: 'linear-gradient(#f5b301,#f5b301) 50% 0/36% 90% no-repeat', preview: '荐', previewColor: '#7c2d12', w: 160, h: 260,
+    build: () => [
+      { tag: 'Path', path: 'M0 0H160V260L80 205L0 260Z', fill: linearFill(['#fcd34d', '#f59e0b'], 90), shadow: { x: 0, y: 8, blur: 16, color: 'rgba(0,0,0,0.18)' } },
+      T('推\n荐', 0, 40, 160, 56, { fill: '#7c2d12', fontWeight: 'bold', fontFamily: SERIF }),
+    ],
+  },
+  // ---------- 印章 ----------
+  {
+    key: 'stampRound', label: '圆形印章', css: 'radial-gradient(circle,transparent 55%,#d4380d 56%,#d4380d 62%,transparent 63%)', preview: '★', previewColor: '#d4380d', w: 320, h: 320,
+    build: () => [
+      { tag: 'Ellipse', width: 320, height: 320, stroke: '#d4380d', strokeWidth: 12, opacity: 0.9 },
+      { tag: 'Ellipse', x: 22, y: 22, width: 276, height: 276, stroke: '#d4380d', strokeWidth: 3, opacity: 0.9 },
+      { tag: 'Star', x: 120, y: 112, width: 80, height: 80, corners: 5, innerRadius: 0.4, fill: '#d4380d', opacity: 0.9 },
+      T('绘境设计', 0, 52, 320, 40, { fill: '#d4380d', fontWeight: 'bold', fontFamily: SERIF, letterSpacing: 6, opacity: 0.9 }),
+      T('品质保证', 0, 216, 320, 34, { fill: '#d4380d', fontWeight: 'bold', fontFamily: SERIF, letterSpacing: 6, opacity: 0.9 }),
+    ],
+  },
+  {
+    key: 'stampSquare', label: '方形印章', css: 'linear-gradient(#fff,#fff)', preview: '印', previewColor: '#c41d1d', w: 260, h: 260,
+    build: () => [
+      { tag: 'Rect', width: 260, height: 260, cornerRadius: 18, stroke: '#c41d1d', strokeWidth: 12, opacity: 0.92 },
+      T('绘境', 0, 26, 260, 96, { fill: '#c41d1d', fontWeight: 'bold', fontFamily: SERIF, letterSpacing: 8, opacity: 0.92 }),
+      T('出品', 0, 132, 260, 96, { fill: '#c41d1d', fontWeight: 'bold', fontFamily: SERIF, letterSpacing: 8, opacity: 0.92 }),
+    ],
+  },
+  // ---------- 价格标签 / 便签 ----------
+  {
+    key: 'hangTag', label: '吊牌价签', css: 'linear-gradient(90deg,transparent 12%,#ffd60a 12%)', preview: '¥199', previewColor: '#111', w: 440, h: 200,
+    build: () => [
+      { tag: 'Path', path: 'M70 0H420Q440 0 440 20V180Q440 200 420 200H70L0 100Z', fill: '#ffd60a', shadow: { x: 0, y: 8, blur: 18, color: 'rgba(0,0,0,0.18)' } },
+      { tag: 'Ellipse', x: 44, y: 86, width: 28, height: 28, fill: '#ffffff' },
+      T('特价', 96, 30, 320, 32, { fill: '#7c5800', letterSpacing: 6 }),
+      T('¥199', 96, 70, 320, 96, { fill: '#111111', fontWeight: 'bold' }),
+    ],
+  },
+  {
+    key: 'stickyNote', label: '便签纸', css: 'linear-gradient(135deg,#fef08a 85%,#facc15 85%)', preview: 'NOTE', previewColor: '#713f12', w: 420, h: 420,
+    build: () => [
+      { tag: 'Path', path: 'M0 0H420V340L340 420H0Z', fill: '#fef08a', shadow: { x: 0, y: 10, blur: 22, color: 'rgba(0,0,0,0.16)' } },
+      { tag: 'Path', path: 'M340 420V340H420Z', fill: '#facc15' },
+      T('备忘', 36, 40, 348, 48, { fill: '#713f12', fontWeight: 'bold', textAlign: 'left' }),
+      T('写下你的想法\n记得按时完成', 36, 120, 348, 34, { fill: '#854d0e', textAlign: 'left', lineHeight: { type: 'percent', value: 1.6 } }),
+    ],
+  },
+  // ---------- 分割线 ----------
+  {
+    key: 'waveDivider', label: '波浪分割线', css: 'radial-gradient(circle at 50% 100%,transparent 38%,#4f7cff 40%,#4f7cff 52%,transparent 54%) 0 0/28px 14px repeat-x', w: 720, h: 30,
+    build: () => {
+      let d = 'M0 15'
+      for (let x = 0; x < 720; x += 60) d += `Q${x + 15} 0 ${x + 30} 15T${x + 60} 15`
+      return [{ tag: 'Path', path: d, stroke: '#4f7cff', strokeWidth: 4, strokeCap: 'round' }]
+    },
+  },
+  {
+    key: 'ornamentDivider', label: '花饰分割线', css: 'linear-gradient(#94a3b8,#94a3b8) 0 50%/42% 2px no-repeat,linear-gradient(#94a3b8,#94a3b8) 100% 50%/42% 2px no-repeat', preview: '❖', previewColor: '#94a3b8', w: 720, h: 40,
+    build: () => [
+      { tag: 'Line', x: 0, y: 20, width: 300, stroke: '#94a3b8', strokeWidth: 2 },
+      { tag: 'Line', x: 420, y: 20, width: 300, stroke: '#94a3b8', strokeWidth: 2 },
+      { tag: 'Rect', x: 346, y: 6, width: 28, height: 28, rotation: 45, around: 'center', fill: '#94a3b8' },
+      { tag: 'Ellipse', x: 318, y: 14, width: 12, height: 12, fill: '#94a3b8' },
+      { tag: 'Ellipse', x: 390, y: 14, width: 12, height: 12, fill: '#94a3b8' },
+    ],
+  },
 ]
 
 // ------------------------------------------------------------------ 文字组合

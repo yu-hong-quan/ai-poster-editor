@@ -4,6 +4,8 @@ export interface ShortcutHandlers {
   save: () => void
   pasteImage: (file: File) => void
   toggleFullscreen: () => void
+  /** 返回 false 时不处理任何快捷键（如登录页、分享页覆盖在设计页上时） */
+  isActive?: () => boolean
 }
 
 function isTyping(e: Event) {
@@ -16,6 +18,7 @@ function isTyping(e: Event) {
 /** 全局快捷键。返回解绑函数 */
 export function bindShortcuts(getEditor: () => PosterEditor, h: ShortcutHandlers) {
   const onKey = (e: KeyboardEvent) => {
+    if (h.isActive && !h.isActive()) return
     const ed = getEditor()
     const mod = e.ctrlKey || e.metaKey
     const key = e.key.toLowerCase()
@@ -50,7 +53,7 @@ export function bindShortcuts(getEditor: () => PosterEditor, h: ShortcutHandlers
 
   // 粘贴：系统剪贴板有图片则上传插入，否则粘贴内部复制的元素
   const onPaste = (e: ClipboardEvent) => {
-    if (isTyping(e) || getEditor().app.editor?.innerEditing) return
+    if ((h.isActive && !h.isActive()) || isTyping(e) || getEditor().app.editor?.innerEditing) return
     const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'))
     e.preventDefault()
     if (file) h.pasteImage(file)

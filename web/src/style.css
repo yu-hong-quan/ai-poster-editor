@@ -117,3 +117,8 @@ html, body { overscroll-behavior: none; }
   .ctx-menu li { padding: 12px 18px !important; }
   .layer { height: 44px !important; }
 }
+
+/* 触摸拖放（composables/touchDragDrop.ts） */
+[draggable='true'] { -webkit-touch-callout: none; }
+.touch-drag-source { opacity: 0.4; }
+html.touch-dragging, html.touch-dragging * { user-select: none !important; -webkit-user-select: none !important; }

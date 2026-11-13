@@ -1,8 +1,19 @@
 <script setup lang="ts">
-import { useEditorStore } from '@/stores/editor'
+import { computed } from 'vue'
+import { getEditor, useEditorStore } from '@/stores/editor'
 import { PPT_THEMES, SLIDE_LAYOUTS, getTheme, type SlideLayout } from '@/core/ppt'
+import { ANIM_EFFECTS, TRANSITIONS } from '@/core/pptAnim'
+import { CHART_TYPES } from '@/core/chart'
 
 const store = useEditorStore()
+
+/** 画布内容变化（layers 刷新）或切页时重新读取 */
+const transition = computed(() => (store.layers, store.currentPage, store.ready ? getEditor().transition : 'none'))
+const animations = computed(() => (store.layers, store.currentPage, store.ready ? getEditor().getAnimations() : []))
+const effectLabel = (v: string) => ANIM_EFFECTS.find((a) => a.value === v)?.label ?? v
+const hasPageNumber = computed(() => store.master.some((m: any) => m.data?.pageNumber))
+
+const CHART_ICON: Record<string, string> = { bar: 'Histogram', hbar: 'Operation', line: 'TrendCharts', pie: 'PieChart', donut: 'PieChart' }
 
 /** 版式缩略示意（纯 CSS 线框） */
 const SKETCH: Record<SlideLayout, string[]> = {
@@ -33,6 +44,51 @@ const SKETCH: Record<SlideLayout, string[]> = {
     </div>
 
     <div class="panel-section">
+      <div class="panel-title">插入图表 <span class="muted small">选中后在右侧编辑数据</span></div>
+      <div class="charts">
+        <div v-for="c in CHART_TYPES" :key="c.value" class="chart-btn" @click="getEditor().addChart(c.value)">
+          <el-icon :size="22"><component :is="CHART_ICON[c.value]" /></el-icon>
+          <span>{{ c.label }}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title">切换效果 <span class="muted small">放映时进入本页</span></div>
+      <div class="row">
+        <el-select :model-value="transition" style="flex: 1" @change="(v: any) => getEditor().setTransition(v)">
+          <el-option v-for="t in TRANSITIONS" :key="t.value" :label="t.label" :value="t.value" />
+        </el-select>
+        <el-button @click="store.applyTransitionToAll(transition)">应用到全部</el-button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title">本页动画 <span class="muted small">{{ animations.length ? `${animations.length} 个，按顺序出现` : '' }}</span></div>
+      <div v-if="animations.length" class="anim-list">
+        <div v-for="(a, i) in animations" :key="a.id" class="anim-item" @click="getEditor().selectById(a.id)">
+          <span class="no">{{ i + 1 }}</span>
+          <span class="nm">{{ a.name }}</span>
+          <el-tag size="small" effect="plain">{{ effectLabel(a.effect) }}</el-tag>
+          <el-button text size="small" :disabled="i === 0" title="提前" @click.stop="getEditor().moveAnimation(a.id, -1)"><el-icon><Top /></el-icon></el-button>
+          <el-button text size="small" :disabled="i === animations.length - 1" title="推后" @click.stop="getEditor().moveAnimation(a.id, 1)"><el-icon><Bottom /></el-icon></el-button>
+        </div>
+      </div>
+      <p v-else class="tip">选中画布上的元素，在右侧属性面板「动画」中设置进入效果，放映时会依次点击出现。</p>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title">母版 <span class="muted small">{{ store.master.length ? `${store.master.length} 个元素，每页显示` : '每一页都显示的元素' }}</span></div>
+      <div class="master-btns">
+        <el-button @click="store.setMasterFromSelection()"><el-icon><Files /></el-icon>&nbsp;选中元素设为母版</el-button>
+        <el-button :disabled="hasPageNumber" @click="store.addPageNumber()"><el-icon><Tickets /></el-icon>&nbsp;添加页码</el-button>
+        <el-button :disabled="!store.master.length" @click="store.updateMasterFromPage()"><el-icon><Refresh /></el-icon>&nbsp;用本页更新母版</el-button>
+        <el-button :disabled="!store.master.length" @click="store.clearMaster()"><el-icon><Delete /></el-icon>&nbsp;清除母版</el-button>
+      </div>
+      <p class="tip">适合 Logo、页脚、页码。母版元素默认锁定；要修改时在「图层」中解锁并编辑，再点「用本页更新母版」同步到所有页。新增的幻灯片会自动带上母版，页码自动重排。</p>
+    </div>
+
+    <div class="panel-section">
       <div class="panel-title">主题 <span class="muted small">应用到全部幻灯片</span></div>
       <div class="themes">
         <div v-for="t in PPT_THEMES" :key="t.id" class="theme" :class="{ active: store.pptTheme === t.id }" @click="store.applyPptTheme(t.id)">
@@ -49,6 +105,77 @@ const SKETCH: Record<SlideLayout, string[]> = {
 </template>
 
 <style scoped>
+.charts {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.chart-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 0;
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.chart-btn span {
+  color: var(--label);
+}
+.chart-btn:hover {
+  background: var(--hover);
+}
+.anim-list {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.anim-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.anim-item + .anim-item {
+  border-top: 1px solid var(--border);
+}
+.anim-item:hover {
+  background: var(--hover);
+}
+.anim-item .no {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  font-size: 11px;
+}
+.anim-item .nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.anim-item .el-button + .el-button {
+  margin-left: 0;
+}
+.master-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.master-btns .el-button {
+  margin: 0;
+}
 .small {
   font-weight: normal;
 }

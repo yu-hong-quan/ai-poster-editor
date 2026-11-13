@@ -22,12 +22,20 @@ function writeToken(t: string) {
   }
 }
 
-/** 页面路由：设计页 / 登录 / 注册（基于 hash，无需引入路由库） */
-export type Route = 'home' | 'login' | 'register'
+/** 页面路由：设计页 / 登录 / 注册 / 分享预览（基于 hash，无需引入路由库） */
+export type Route = 'home' | 'login' | 'register' | 'share' | 'presenter'
 
 function parseRoute(): Route {
   const h = location.hash.replace(/^#\/?/, '')
+  if (h.startsWith('s/')) return 'share'
+  if (h === 'presenter') return 'presenter'
   return h === 'login' || h === 'register' ? h : 'home'
+}
+
+/** 分享页的 token（#/s/<token>） */
+function parseShareToken() {
+  const m = location.hash.match(/^#\/?s\/([A-Za-z0-9_-]+)/)
+  return m ? m[1] : ''
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -38,10 +46,23 @@ export const useAuthStore = defineStore('auth', () => {
   const loggedIn = computed(() => !!token.value && !!user.value)
 
   const route = ref<Route>(parseRoute())
-  window.addEventListener('hashchange', () => (route.value = parseRoute()))
-  function go(r: Route) {
+  const shareToken = ref(parseShareToken())
+  window.addEventListener('hashchange', () => {
+    route.value = parseRoute()
+    shareToken.value = parseShareToken()
+  })
+  /** 登录成功后要返回的地址（例如从分享页去登录） */
+  const returnTo = ref('')
+  function go(r: Exclude<Route, 'share' | 'presenter'>) {
     location.hash = r === 'home' ? '' : `/${r}`
     route.value = r
+  }
+  /** 登录 / 注册成功后：有返回地址就回去，否则进入设计页 */
+  function afterAuth() {
+    const back = returnTo.value
+    returnTo.value = ''
+    if (back) location.hash = back
+    else go('home')
   }
 
   /** 「登录后才能操作」提示框 */
@@ -127,7 +148,10 @@ export const useAuthStore = defineStore('auth', () => {
     ready,
     loggedIn,
     route,
+    shareToken,
+    returnTo,
     go,
+    afterAuth,
     promptVisible,
     promptReason,
     promptLogin,

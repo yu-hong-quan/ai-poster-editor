@@ -92,7 +92,7 @@ async function onVerified(ticket: string) {
     else await auth.register(method.value, account, form.password, ticket)
     ElMessage.success(mode.value === 'login' ? `欢迎回来，${auth.user?.nickname}` : `注册成功，欢迎你，${auth.user?.nickname}`)
     form.password = form.confirm = ''
-    auth.go('home')
+    auth.afterAuth()
   } catch (e: any) {
     if (e instanceof ApiError && e.status === 409) {
       ElMessage.warning(e.message)

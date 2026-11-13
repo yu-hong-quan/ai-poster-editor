@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { getEditor } from '@/stores/editor'
 import { linearFill } from '@/core/paint'
 import { EXTRA_SHAPES, NATIVE_SHAPES } from '@/core/shapeLib'
 import { ICONS } from '@/core/iconLib'
+import { loadIconLibrary, searchIcons, type LibIcon } from '@/core/tablerIcons'
 import { DECORATIONS } from '@/core/decorLib'
+import { CHART_TYPES } from '@/core/chart'
 
 /** 当前颜色：新加的图形 / 图标都使用它 */
 const color = ref('#4f7cff')
@@ -48,6 +50,34 @@ const icons = computed(() => (iconKeyword.value ? ICONS.filter((i) => i.label.in
 const showAllIcons = ref(false)
 const iconList = computed(() => (showAllIcons.value || iconKeyword.value ? icons.value : icons.value.slice(0, 30)))
 /** 图标默认用深色；当前颜色为白色时也用深色，避免在白底上看不见 */
+/** 图标库（Tabler，约 6500 个）：首次切换到「图标库」时加载 */
+const iconSource = ref<'common' | 'library'>('common')
+const libIcons = ref<LibIcon[]>([])
+const libLoading = ref(false)
+const libError = ref('')
+const libStyle = ref<'all' | 'outline' | 'filled'>('all')
+const libPage = ref(1)
+const LIB_PAGE = 120
+async function openLibrary() {
+  iconSource.value = 'library'
+  if (libIcons.value.length || libLoading.value) return
+  libLoading.value = true
+  libError.value = ''
+  try {
+    libIcons.value = await loadIconLibrary()
+  } catch (e: any) {
+    libError.value = '图标库加载失败：' + (e?.message ?? e)
+  } finally {
+    libLoading.value = false
+  }
+}
+const libResult = computed(() => searchIcons(libIcons.value, iconKeyword.value, libStyle.value))
+const libShown = computed(() => libResult.value.slice(0, libPage.value * LIB_PAGE))
+watch([iconKeyword, libStyle], () => (libPage.value = 1))
+function addLibIcon(i: LibIcon) {
+  getEditor().addPathIcon({ label: i.name, d: i.d, fill: i.fill }, iconColor.value)
+}
+
 const iconColor = computed(() => (color.value.toLowerCase() === '#ffffff' ? '#1f2937' : color.value))
 
 // ---------------- 装饰（单个图形类）
@@ -104,18 +134,54 @@ function addSimpleDeco(d: (typeof simpleDecos)[number]) {
     </div>
 
     <div class="panel-section">
-      <div class="panel-title">图标 <span class="muted small">{{ ICONS.length }} 个线性图标</span></div>
-      <el-input v-model="iconKeyword" placeholder="搜索图标，如：电话、礼物、增长" clearable class="icon-search">
+      <div class="panel-title">图表 <span class="muted small">选中后在右侧编辑数据</span></div>
+      <div class="chart-row">
+        <el-button v-for="c in CHART_TYPES" :key="c.value" size="small" @click="getEditor().addChart(c.value)">{{ c.label }}</el-button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title">图标</div>
+      <div class="icon-source">
+        <el-radio-group :model-value="iconSource" size="small" @change="(v: any) => (v === 'library' ? openLibrary() : (iconSource = 'common'))">
+          <el-radio-button value="common">常用 {{ ICONS.length }}</el-radio-button>
+          <el-radio-button value="library">图标库 6500+</el-radio-button>
+        </el-radio-group>
+        <el-select v-if="iconSource === 'library'" v-model="libStyle" size="small" style="width: 84px">
+          <el-option label="全部" value="all" />
+          <el-option label="线性" value="outline" />
+          <el-option label="实心" value="filled" />
+        </el-select>
+      </div>
+      <el-input v-model="iconKeyword" :placeholder="iconSource === 'library' ? '搜索：中文（电话、礼物）或英文（phone）' : '搜索图标，如：电话、礼物、增长'" clearable class="icon-search">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
-      <div class="icon-grid" :style="{ color: iconColor }">
-        <div v-for="i in iconList" :key="i.key" class="icon" :title="i.label" @click="getEditor().addIcon(i.key, iconColor)">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path :d="i.d" /></svg>
-          <span>{{ i.label }}</span>
+
+      <template v-if="iconSource === 'common'">
+        <div class="icon-grid" :style="{ color: iconColor }">
+          <div v-for="i in iconList" :key="i.key" class="icon" :title="i.label" @click="getEditor().addIcon(i.key, iconColor)">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path :d="i.d" /></svg>
+            <span>{{ i.label }}</span>
+          </div>
         </div>
-      </div>
-      <el-button v-if="!iconKeyword && !showAllIcons && icons.length > 30" text type="primary" class="w-full more" @click="showAllIcons = true">展开全部 {{ icons.length }} 个图标</el-button>
-      <el-empty v-if="!icons.length" :image-size="50" description="没有匹配的图标" />
+        <el-button v-if="!iconKeyword && !showAllIcons && icons.length > 30" text type="primary" class="w-full more" @click="showAllIcons = true">展开全部 {{ icons.length }} 个图标</el-button>
+        <el-empty v-if="!icons.length" :image-size="50" description="没有匹配的图标，试试「图标库」" />
+      </template>
+
+      <template v-else>
+        <div v-if="libLoading" class="lib-tip"><el-icon class="is-loading"><Loading /></el-icon>&nbsp;正在加载图标库…</div>
+        <div v-else-if="libError" class="lib-tip err">{{ libError }} <el-button text type="primary" @click="openLibrary">重试</el-button></div>
+        <template v-else>
+          <div class="muted small lib-count">共 {{ libResult.length }} 个{{ iconKeyword ? '匹配' : '' }}图标 · Tabler Icons（MIT）</div>
+          <div class="lib-grid" :style="{ color: iconColor }">
+            <div v-for="i in libShown" :key="i.name" class="lib-icon" :title="i.name" @click="addLibIcon(i)">
+              <svg viewBox="0 0 24 24" width="24" height="24" :fill="i.fill ? 'currentColor' : 'none'" :stroke="i.fill ? 'none' : 'currentColor'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path :d="i.d" /></svg>
+            </div>
+          </div>
+          <el-button v-if="libShown.length < libResult.length" text type="primary" class="w-full more" @click="libPage++">加载更多（还有 {{ libResult.length - libShown.length }} 个）</el-button>
+          <el-empty v-if="!libResult.length" :image-size="50" description="没有匹配的图标，试试英文关键词" />
+        </template>
+      </template>
     </div>
 
     <div class="panel-section">
@@ -173,6 +239,52 @@ function addSimpleDeco(d: (typeof simpleDecos)[number]) {
 }
 .shape:hover {
   background: var(--active-strong);
+}
+.chart-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chart-row .el-button {
+  margin: 0;
+}
+.icon-source {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.lib-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.lib-tip.err {
+  color: #ef4444;
+}
+.lib-count {
+  margin: 2px 0 8px;
+}
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 6px;
+}
+.lib-icon {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--card-bg);
+  cursor: pointer;
+}
+.lib-icon:hover {
+  background: var(--hover);
+  outline: 1px solid var(--primary);
 }
 .icon-search {
   margin-bottom: 10px;

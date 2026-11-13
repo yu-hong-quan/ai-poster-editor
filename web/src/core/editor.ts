@@ -1,5 +1,8 @@
 import { App, Frame, UI, Group, RenderEvent, ResizeEvent, EditorEvent, EditorScaleEvent, PointerEvent, type IUI, type IUIInputData } from 'leafer-editor'
 import { History } from './history'
+import { isWebFont, loadWebFontText, primaryFamily } from './webFonts'
+import { buildChart, defaultChart, type ChartSpec, type ChartType } from './chart'
+import { buildSwimlane, defaultSwimlane, type SwimlaneSpec } from './swimlane'
 import { isCoarsePointer } from './gestures'
 import { Snapper } from './snap'
 import { build3DShadow, type Text3D, type Text3DPreset } from './text3d'
@@ -70,6 +73,16 @@ function adaptTextForDark(list: any[]) {
   }
 }
 
+/** 泳道分组（data.swimlane 中保存泳道数据） */
+export function isSwimlane(ui: any): boolean {
+  return !!ui && ui.tag === 'Group' && !!ui.data?.swimlane
+}
+
+/** 图表分组（data.chart 中保存图表数据） */
+export function isChart(ui: any): boolean {
+  return !!ui && ui.tag === 'Group' && !!ui.data?.chart
+}
+
 /** 读取图片原始尺寸 */
 export function loadImageSize(url: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
@@ -131,8 +144,22 @@ export class PosterEditor {
 
     this.app.editor.on(EditorEvent.SELECT, () => this.emit('select'))
     // 流程图节点缩放后重新生成图形，避免线宽 / 文字被拉伸
-    this.app.editor.on(EditorScaleEvent.SCALE, () => this.selected.forEach((u) => isFlowNode(u) && this.flow.syncNode(u)))
+    this.app.editor.on(EditorScaleEvent.SCALE, () =>
+      this.selected.forEach((u) => {
+        if (isFlowNode(u)) this.flow.syncNode(u)
+        // 图表 / 泳道缩放：把缩放量换算成宽高并重新生成，文字不被拉伸
+        if (isChart(u)) this.syncChartScale(u)
+        if (isSwimlane(u)) this.syncSwimlaneScale(u)
+      }),
+    )
     this.app.on(PointerEvent.TAP, (e: PointerEvent) => this.onConnectTap(e))
+    // 连线模式：悬停节点显示连接点
+    this.app.on(PointerEvent.MOVE, (e: PointerEvent) => {
+      if (!this.connectMode) return
+      this.flow.showAnchors(this.flowNodeAt(e), { x: e.x, y: e.y })
+    })
+    // 选中正交连线时显示拐点手柄；视图缩放 / 平移后跟随
+    this.app.editor.on(EditorEvent.SELECT, () => this.flow.updateBendHandle())
     this.app.tree.on(RenderEvent.END, () => this.scheduleChange())
     // 画布容器尺寸变化（全屏 / 退出全屏 / 窗口缩放 / 面板收起）时，在同一帧内重新适应，
     // 避免先按旧视图渲染一帧、再跳到居中位置造成的“闪一下”
@@ -169,7 +196,49 @@ export class PosterEditor {
     this.changeTimer = window.setTimeout(() => this.checkChange(), 220)
   }
 
+  // ------------------------------------------------------------------ 内置网络字体
+
+  private fontTimer = 0
+
+  private scheduleWebFonts() {
+    clearTimeout(this.fontTimer)
+    this.fontTimer = window.setTimeout(() => this.ensureWebFonts(), 150)
+  }
+
+  /** 画板中所有文字（含分组 / 流程节点内的文字） */
+  private allTexts(): IUI[] {
+    const out: IUI[] = []
+    const walk = (list?: IUI[]) => list?.forEach((u) => (u.tag === 'Text' ? out.push(u) : walk(u.children as IUI[])))
+    walk(this.frame?.children as IUI[])
+    return out
+  }
+
+  /**
+   * 确保画板中用到的内置字体已下载（只下载用到的字），下载完成后重新排版这些文字。
+   * 导出前也会调用，避免导出时字体尚未就绪。
+   */
+  async ensureWebFonts() {
+    const texts = this.allTexts().filter((t) => isWebFont((t as any).fontFamily))
+    if (!texts.length) return
+    const need = new Map<string, { family: string; weight: number; text: string }>()
+    for (const t of texts) {
+      const family = primaryFamily((t as any).fontFamily)
+      const fw = (t as any).fontWeight
+      const weight = fw === 'bold' || Number(fw) >= 600 ? 700 : 400
+      const key = family + weight
+      const item = need.get(key) ?? { family, weight, text: '' }
+      item.text += String((t as any).text ?? '')
+      need.set(key, item)
+    }
+    const changed = await loadWebFontText([...need.values()])
+    if (changed) {
+      for (const t of texts) t.forceUpdate()
+      this.app.forceRender()
+    }
+  }
+
   private checkChange() {
+    this.scheduleWebFonts()
     if (this.app.editor?.dragging) return this.scheduleChange()
     const snap = this.serialize()
     if (Date.now() < this.ignoreChangeUntil) {
@@ -209,11 +278,23 @@ export class PosterEditor {
     this.flow.hydrate()
     this.snapper.bringToTop()
     this.ignoreChangeUntil = Date.now() + 600
-    if (resetHistory) this.history.reset(this.serialize())
+    this.scheduleWebFonts()
+    if (resetHistory) {
+      // 每次载入新页面都使用新的历史对象，旧对象可由外部按页面保存后再接回（adoptHistory）
+      this.history = new History()
+      this.history.reset(this.serialize())
+    }
     this.emit('history')
     this.emit('select')
     this.emit('view')
     requestAnimationFrame(() => this.zoomFit())
+  }
+
+  /** 接回某页之前的撤销历史（切换页面后继续撤销 / 重做） */
+  adoptHistory(h: History) {
+    h.replaceCurrent(this.serialize())
+    this.history = h
+    this.emit('history')
   }
 
   undo() {
@@ -410,18 +491,27 @@ export class PosterEditor {
   addIcon(key: string, color = '#1f2937') {
     const icon = ICONS.find((i) => i.key === key)
     if (!icon) return
+    return this.addPathIcon({ label: icon.label, d: icon.d }, color)
+  }
+
+  /** 加入任意 24×24 矢量图标（线性图标描边绘制，实心图标填充绘制） */
+  addPathIcon(icon: { label: string; d: string; fill?: boolean }, color = '#1f2937') {
     const { width: W, height: H } = this.size
     const size = Math.round(Math.min(W, H) * 0.12)
-    const ui = UI.one({
-      tag: 'Path',
-      name: icon.label,
-      path: icon.d,
-      stroke: color,
-      strokeWidth: Math.max(2, Math.round(size / 24 * 1.6)),
-      strokeCap: 'round',
-      strokeJoin: 'round',
-      editable: true,
-    } as IUIInputData)
+    const ui = UI.one(
+      icon.fill
+        ? ({ tag: 'Path', name: icon.label, path: icon.d, fill: color, editable: true } as IUIInputData)
+        : ({
+            tag: 'Path',
+            name: icon.label,
+            path: icon.d,
+            stroke: color,
+            strokeWidth: Math.max(2, Math.round((size / 24) * 1.6)),
+            strokeCap: 'round',
+            strokeJoin: 'round',
+            editable: true,
+          } as IUIInputData),
+    )
     // 以 resize 方式缩放（改写路径数据），与编辑器拉伸行为一致
     ui.scaleOf({ x: 0, y: 0 }, size / 24, size / 24, true)
     ui.x = Math.round((W - size) / 2)
@@ -547,6 +637,9 @@ export class PosterEditor {
       visible: ui.visible !== false,
       name: ui.name ?? '',
       lockRatio: !!ui.lockRatio,
+      // PPT 进入动画（只对画板顶层元素生效）
+      anim: ui.parent === this.frame ? ((ui as any).data?.anim?.effect ?? '') : null,
+      animOrder: (ui as any).data?.anim?.order ?? 0,
     }
     if (ui.tag === 'Text') {
       const t = ui as any
@@ -575,7 +668,7 @@ export class PosterEditor {
       tag,
       isText: single && ui.tag === 'Text',
       isImage: single && isImageFill(ui.fill),
-      isGroup: single && isGroupTag(ui.tag) && !isFlowNode(ui),
+      isGroup: single && isGroupTag(ui.tag) && !isFlowNode(ui) && !isChart(ui) && !isSwimlane(ui),
       isLine: single && (ui.tag === 'Line' || ui.tag === 'Arrow'),
       hasGroup: list.some((u) => isGroupTag(u.tag)),
       inGroup: list.every((u) => !!u.parent && u.parent !== this.frame && isGroupTag(u.parent.tag)),
@@ -583,9 +676,158 @@ export class PosterEditor {
       childCount: single && isGroupTag(ui.tag) ? (ui.children?.length ?? 0) : 0,
       isFlowNode: single && isFlowNode(ui),
       isConnector: single && isConnector(ui),
+      isChart: single && isChart(ui),
+      isSwimlane: single && isSwimlane(ui),
+      swimlane: single && isSwimlane(ui) ? JSON.parse(JSON.stringify((ui as any).data.swimlane)) : undefined,
+      chart: single && isChart(ui) ? JSON.parse(JSON.stringify((ui as any).data.chart)) : undefined,
       flow: single ? this.flowInfo(ui) : undefined,
       props,
     }
+  }
+
+  // ------------------------------------------------------------------ 图表
+
+  /** 插入图表（居中，宽度约为画板的 60%） */
+  addChart(type: ChartType) {
+    const { width: W, height: H } = this.size
+    const w = Math.round(Math.min(W * 0.6, 1200))
+    const h = Math.round(Math.min(H * 0.6, w * 0.62))
+    const spec = defaultChart(type, w, h)
+    const g = new Group({ editable: true, name: '图表', data: { chart: spec }, children: buildChart(spec) } as any)
+    g.x = Math.round((W - w) / 2)
+    g.y = Math.round((H - h) / 2)
+    return this.add(g as IUI)
+  }
+
+  /** 修改选中图表的数据 / 样式并重新生成 */
+  updateChart(patch: Partial<ChartSpec>) {
+    const g = this.selected.find(isChart)
+    if (!g) return
+    const spec = { ...(g as any).data.chart, ...patch } as ChartSpec
+    this.rebuildChart(g, spec)
+    this.commit()
+    this.emit('select')
+  }
+
+  private rebuildChart(g: IUI, spec: ChartSpec) {
+    ;(g as any).data = { ...((g as any).data ?? {}), chart: spec }
+    ;(g as any).clear()
+    for (const c of buildChart(spec)) g.add(UI.one(c))
+  }
+
+  private syncChartScale(g: IUI) {
+    const sx = Math.abs(g.scaleX ?? 1)
+    const sy = Math.abs(g.scaleY ?? 1)
+    if (Math.abs(sx - 1) < 0.001 && Math.abs(sy - 1) < 0.001) return
+    const spec = { ...(g as any).data.chart } as ChartSpec
+    spec.width = Math.max(120, Math.round(spec.width * sx))
+    spec.height = Math.max(80, Math.round(spec.height * sy))
+    spec.fontSize = Math.max(10, Math.round(spec.fontSize * Math.sqrt(sx * sy)))
+    g.scaleX = Math.sign(g.scaleX ?? 1) || 1
+    g.scaleY = Math.sign(g.scaleY ?? 1) || 1
+    this.rebuildChart(g, spec)
+  }
+
+  // ------------------------------------------------------------------ 泳道
+
+  /** 插入泳道（放在画板最底层，铺满画板大部分区域） */
+  addSwimlane(orientation: SwimlaneSpec['orientation'] = 'horizontal') {
+    const { width: W, height: H } = this.size
+    const spec = defaultSwimlane(orientation, Math.round(W * 0.86), Math.round(H * 0.8))
+    const g = new Group({ editable: true, name: '泳道', data: { swimlane: spec }, children: buildSwimlane(spec) } as any)
+    g.x = Math.round((W - spec.width) / 2)
+    g.y = Math.round((H - spec.height) / 2)
+    this.frame.add(g, 0)
+    this.app.editor.select(g)
+    this.commit()
+    this.emit('change')
+    return g
+  }
+
+  updateSwimlane(patch: Partial<SwimlaneSpec>) {
+    const g = this.selected.find(isSwimlane)
+    if (!g) return
+    this.rebuildSwimlane(g, { ...(g as any).data.swimlane, ...patch })
+    this.commit()
+    this.emit('select')
+  }
+
+  private rebuildSwimlane(g: IUI, spec: SwimlaneSpec) {
+    ;(g as any).data = { ...((g as any).data ?? {}), swimlane: spec }
+    ;(g as any).clear()
+    for (const c of buildSwimlane(spec)) g.add(UI.one(c))
+  }
+
+  private syncSwimlaneScale(g: IUI) {
+    const sx = Math.abs(g.scaleX ?? 1)
+    const sy = Math.abs(g.scaleY ?? 1)
+    if (Math.abs(sx - 1) < 0.001 && Math.abs(sy - 1) < 0.001) return
+    const spec = { ...(g as any).data.swimlane } as SwimlaneSpec
+    spec.width = Math.max(200, Math.round(spec.width * sx))
+    spec.height = Math.max(120, Math.round(spec.height * sy))
+    g.scaleX = 1
+    g.scaleY = 1
+    this.rebuildSwimlane(g, spec)
+  }
+
+  // ------------------------------------------------------------------ PPT 动画 / 切换
+
+  /** 当前页按顺序排列的动画元素 */
+  getAnimations(): { id: number; name: string; effect: string; order: number }[] {
+    return (this.frame.children as IUI[])
+      .filter((u) => (u as any).data?.anim)
+      .map((u) => ({ id: u.innerId, name: this.layerName(u), effect: (u as any).data.anim.effect, order: (u as any).data.anim.order }))
+      .sort((a, b) => a.order - b.order)
+  }
+
+  /** 设置选中元素的进入动画；effect 为空则移除。新加动画排在最后 */
+  setAnimation(effect: string | null) {
+    const top = this.selected.filter((u) => u.parent === this.frame)
+    if (!top.length) return
+    let max = Math.max(0, ...this.getAnimations().map((a) => a.order))
+    for (const ui of top) {
+      const data = { ...((ui as any).data ?? {}) }
+      if (!effect) delete data.anim
+      else data.anim = { effect, order: data.anim?.order ?? ++max }
+      ;(ui as any).data = data
+    }
+    this.normalizeAnimOrder()
+    this.commit()
+    this.emit('select')
+    this.emit('change')
+  }
+
+  /** 调整动画顺序：dir = -1 提前，1 推后 */
+  moveAnimation(id: number, dir: -1 | 1) {
+    const list = this.getAnimations()
+    const i = list.findIndex((a) => a.id === id)
+    const j = i + dir
+    if (i < 0 || j < 0 || j >= list.length) return
+    ;[list[i], list[j]] = [list[j], list[i]]
+    list.forEach((a, k) => {
+      const ui = this.findById(a.id) as any
+      if (ui) ui.data = { ...ui.data, anim: { ...ui.data.anim, order: k + 1 } }
+    })
+    this.commit()
+    this.emit('change')
+  }
+
+  private normalizeAnimOrder() {
+    this.getAnimations().forEach((a, k) => {
+      const ui = this.findById(a.id) as any
+      if (ui && ui.data.anim.order !== k + 1) ui.data = { ...ui.data, anim: { ...ui.data.anim, order: k + 1 } }
+    })
+  }
+
+  get transition(): string {
+    return (this.frame as any).data?.transition ?? 'none'
+  }
+
+  /** 当前页的切换效果 */
+  setTransition(effect: string) {
+    ;(this.frame as any).data = { ...((this.frame as any).data ?? {}), transition: effect }
+    this.commit()
+    this.emit('change')
   }
 
   /** 修改选中元素属性 */
@@ -1152,9 +1394,14 @@ export class PosterEditor {
     this.emit('change')
   }
 
+  private connectFromSide: import('./flow').Side | undefined
+
   setConnectMode(on: boolean) {
     this.connectMode = on
     this.connectFrom = null
+    // 连线模式下不显示选择框，避免选择框挡住对节点的点击
+    this.app.editor.cancel()
+    if (!on) this.flow.showAnchors(null)
     if (on) this.setHandMode(false)
     this.emit('view')
   }
@@ -1164,18 +1411,30 @@ export class PosterEditor {
     return null
   }
 
+  /** 指针下的流程节点：事件目标可能是编辑器的选择框（位于 sky 层），此时直接在画布内容中命中检测 */
+  private flowNodeAt(e: PointerEvent): IUI | null {
+    const direct = this.findFlowNode(e.target)
+    if (direct) return direct
+    const hit = (this.app.tree as any).pick?.({ x: e.x, y: e.y })
+    return this.findFlowNode(hit?.target)
+  }
+
   private onConnectTap(e: PointerEvent) {
     if (!this.connectMode) return
-    const node = this.findFlowNode(e.target)
+    const node = this.flowNodeAt(e)
     if (!node) {
       this.connectFrom = null
       this.emit('view')
       return
     }
+    // 点在节点边缘附近时吸附到该边的连接点（固定出线 / 入线方向）
+    const side = this.flow.nearestSide(node, { x: e.x, y: e.y })
     if (!this.connectFrom || this.connectFrom === node) {
       this.connectFrom = node
+      this.connectFromSide = side
     } else {
-      this.flow.connect(this.connectFrom, node)
+      this.flow.connect(this.connectFrom, node, { fromSide: this.connectFromSide, toSide: side })
+      this.connectFromSide = undefined
       // 每条连线都是「起点 → 终点」两次点击，连完重置，避免误连出反向线
       this.connectFrom = null
     }

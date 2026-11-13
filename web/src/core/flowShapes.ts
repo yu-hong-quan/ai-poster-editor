@@ -217,6 +217,97 @@ export const FLOW_SHAPES: FlowShapeDef[] = [
     key: 'mixer', label: '混合器', group: 'industrial', w: 100, h: 100, labelPos: 'below', text: 'MX-101', fill: WHITE,
     path: (w, h) => poly([[0, 0], [w, 0], [w, h], [0, h]]) + line(0, 0, w, h) + line(w, 0, 0, h),
   },
+  // ---- 更多阀门 / 管件（参照 ISA-5.1、GB/T 6567 常用画法）
+  {
+    key: 'butterflyValve', label: '蝶阀', group: 'industrial', w: 70, h: 40, labelPos: 'below', text: 'V-105', fill: WHITE,
+    path: (w, h) => line(0, 0, 0, h) + line(w, 0, w, h) + line(0, h / 2, w, h / 2) + ellipse(w / 2, h / 2, h * 0.32, h * 0.32) + line(w * 0.38, h * 0.92, w * 0.62, h * 0.08),
+  },
+  {
+    key: 'plugValve', label: '旋塞阀', group: 'industrial', w: 70, h: 40, labelPos: 'below', text: 'V-106', fill: WHITE,
+    path: (w, h) => bowtie(0, 0, w, h) + poly([[w * 0.42, h * 0.3], [w * 0.58, h * 0.3], [w * 0.58, h * 0.7], [w * 0.42, h * 0.7]]),
+  },
+  {
+    key: 'needleValve', label: '针阀', group: 'industrial', w: 70, h: 56, labelPos: 'below', text: 'V-107', fill: WHITE,
+    path: (w, h) => bowtie(0, h * 0.3, w, h * 0.7) + line(w / 2, h * 0.65, w / 2, 0) + line(w * 0.36, 0, w * 0.64, 0),
+  },
+  {
+    key: 'threeWayValve', label: '三通阀', group: 'industrial', w: 70, h: 60, labelPos: 'below', text: 'V-108', fill: WHITE,
+    path: (w, h) => bowtie(0, 0, w, h * 0.66) + poly([[w / 2, h * 0.33], [w * 0.28, h], [w * 0.72, h]]),
+  },
+  {
+    key: 'reliefValve', label: '安全阀', group: 'industrial', w: 60, h: 80, labelPos: 'below', text: 'PSV-101', fill: WHITE,
+    path: (w, h) =>
+      poly([[w * 0.2, h], [w * 0.8, h], [w / 2, h * 0.62]]) +
+      poly([[w, h * 0.32], [w, h * 0.92], [w / 2, h * 0.62]]) +
+      poly([[w / 2, h * 0.62], [w / 2, h * 0.5], [w * 0.3, h * 0.44], [w * 0.7, h * 0.34], [w * 0.3, h * 0.24], [w * 0.7, h * 0.14], [w / 2, h * 0.08], [w / 2, 0]], false),
+  },
+  {
+    key: 'strainerY', label: 'Y 型过滤器', group: 'industrial', w: 80, h: 56, labelPos: 'below', text: 'Y-101', fill: WHITE,
+    path: (w, h) => line(0, h * 0.25, w, h * 0.25) + poly([[w * 0.3, h * 0.25], [w * 0.55, h], [w * 0.75, h * 0.82], [w * 0.55, h * 0.25]]) + line(w * 0.4, h * 0.45, w * 0.62, h * 0.7),
+  },
+  { key: 'orificePlate', label: '孔板', group: 'industrial', w: 40, h: 60, labelPos: 'below', text: 'FE-101', fill: WHITE, path: (w, h) => line(w * 0.35, 0, w * 0.35, h) + line(w * 0.65, 0, w * 0.65, h) + line(0, h / 2, w * 0.35, h / 2) + line(w * 0.65, h / 2, w, h / 2) },
+  { key: 'reducer', label: '异径管', group: 'industrial', w: 70, h: 50, labelPos: 'below', text: 'R', fill: WHITE, path: (w, h) => poly([[0, 0], [w, h * 0.25], [w, h * 0.75], [0, h]]) },
+  {
+    key: 'spectacleBlind', label: '8 字盲板', group: 'industrial', w: 40, h: 80, labelPos: 'below', text: 'SB-101', fill: WHITE,
+    path: (w, h) => ellipse(w / 2, h * 0.22, w * 0.42, h * 0.2) + ellipse(w / 2, h * 0.78, w * 0.42, h * 0.2) + line(w / 2, h * 0.42, w / 2, h * 0.58),
+  },
+  {
+    key: 'sightGlass', label: '视镜', group: 'industrial', w: 60, h: 60, labelPos: 'below', text: 'SG-101', fill: WHITE,
+    path: (w, h) => ellipse(w / 2, h / 2, w / 2, h / 2) + line(w * 0.3, h * 0.12, w * 0.3, h * 0.88) + line(w * 0.7, h * 0.12, w * 0.7, h * 0.88),
+  },
+  {
+    key: 'steamTrap', label: '疏水阀', group: 'industrial', w: 60, h: 60, labelPos: 'below', text: 'ST-101', fill: WHITE,
+    path: (w, h) => ellipse(w / 2, h / 2, w / 2, h / 2) + poly([[w * 0.3, h * 0.3], [w * 0.7, h * 0.3]], false) + line(w / 2, h * 0.3, w / 2, h * 0.75),
+  },
+  {
+    key: 'flowMeter', label: '流量计', group: 'industrial', w: 80, h: 50, labelPos: 'below', text: 'FT-101', fill: WHITE,
+    path: (w, h) => poly([[0, 0], [w, 0], [w, h], [0, h]]) + poly([[w * 0.2, h / 2], [w / 2, h * 0.15], [w * 0.8, h / 2], [w / 2, h * 0.85]]),
+  },
+  // ---- 更多设备
+  {
+    key: 'plateExchanger', label: '板式换热器', group: 'industrial', w: 90, h: 130, labelPos: 'below', text: 'E-201', fill: WHITE,
+    path: (w, h) => {
+      let p = poly([[0, 0], [w, 0], [w, h], [0, h]])
+      for (let i = 1; i < 6; i++) p += line((w * i) / 6, h * 0.1, (w * i) / 6, h * 0.9)
+      return p
+    },
+  },
+  {
+    key: 'evaporator', label: '蒸发器', group: 'industrial', w: 110, h: 180, labelPos: 'below', text: 'EV-101', fill: WHITE,
+    path: (w, h) => vessel(0, 0, w, h) + poly([[w * 0.2, h * 0.35], [w * 0.8, h * 0.42], [w * 0.2, h * 0.5], [w * 0.8, h * 0.58], [w * 0.2, h * 0.66]], false),
+  },
+  {
+    key: 'dryer', label: '干燥器', group: 'industrial', w: 160, h: 80, labelPos: 'below', text: 'D-101', fill: WHITE,
+    path: (w, h) => hvessel(0, 0, w, h) + poly([[w * 0.15, h * 0.7], [w * 0.25, h * 0.3], [w * 0.35, h * 0.7], [w * 0.45, h * 0.3], [w * 0.55, h * 0.7], [w * 0.65, h * 0.3], [w * 0.75, h * 0.7], [w * 0.85, h * 0.3]], false),
+  },
+  {
+    key: 'centrifuge', label: '离心机', group: 'industrial', w: 100, h: 100, labelPos: 'below', text: 'CF-101', fill: WHITE,
+    path: (w, h) => ellipse(w / 2, h / 2, w / 2, h / 2) + ellipse(w / 2, h / 2, w * 0.28, h * 0.28) + `M${n(w * 0.5)} ${n(h * 0.1)} A${n(w * 0.4)} ${n(h * 0.4)} 0 0 1 ${n(w * 0.9)} ${n(h * 0.5)} ` + poly([[w * 0.84, h * 0.42], [w * 0.9, h * 0.52], [w * 0.97, h * 0.42]], false),
+  },
+  {
+    key: 'agitator', label: '搅拌器', group: 'industrial', w: 70, h: 110, labelPos: 'below', text: 'AG-101', fill: WHITE,
+    path: (w, h) => ellipse(w / 2, h * 0.12, w * 0.2, h * 0.12) + line(w / 2, h * 0.24, w / 2, h * 0.85) + poly([[w / 2, h * 0.8], [0, h * 0.7], [0, h * 0.9]]) + poly([[w / 2, h * 0.8], [w, h * 0.7], [w, h * 0.9]]),
+  },
+  {
+    key: 'crusher', label: '破碎机', group: 'industrial', w: 110, h: 90, labelPos: 'below', text: 'CR-101', fill: WHITE,
+    path: (w, h) => poly([[0, 0], [w, 0], [w * 0.75, h], [w * 0.25, h]]) + ellipse(w * 0.36, h * 0.45, w * 0.13, w * 0.13) + ellipse(w * 0.64, h * 0.45, w * 0.13, w * 0.13),
+  },
+  {
+    key: 'flameArrestor', label: '阻火器', group: 'industrial', w: 70, h: 50, labelPos: 'below', text: 'FA-101', fill: WHITE,
+    path: (w, h) => poly([[0, 0], [w, 0], [w, h], [0, h]]) + line(w * 0.25, 0, w * 0.25, h) + line(w * 0.5, 0, w * 0.5, h) + line(w * 0.75, 0, w * 0.75, h) + line(0, h / 2, w, h / 2),
+  },
+  {
+    key: 'ejector', label: '喷射器', group: 'industrial', w: 120, h: 50, labelPos: 'below', text: 'J-101', fill: WHITE,
+    path: (w, h) => poly([[0, 0], [w * 0.4, h * 0.35], [w * 0.55, h * 0.35], [w, 0], [w, h], [w * 0.55, h * 0.65], [w * 0.4, h * 0.65], [0, h]]),
+  },
+  {
+    key: 'instrumentField', label: '现场仪表', group: 'industrial', w: 70, h: 70, labelPos: 'inside', text: 'TI\n101', fill: WHITE,
+    path: (w, h) => ellipse(w / 2, h / 2, w / 2, h / 2),
+  },
+  {
+    key: 'plc', label: 'PLC 逻辑', group: 'industrial', w: 70, h: 70, labelPos: 'inside', text: 'I\n101', fill: WHITE,
+    path: (w, h) => poly([[0, 0], [w, 0], [w, h], [0, h]]) + poly([[w / 2, 0], [w, h / 2], [w / 2, h], [0, h / 2]]),
+  },
   {
     key: 'instrument', label: '仪表', group: 'industrial', w: 70, h: 70, labelPos: 'inside', text: 'PI\n101', fill: WHITE,
     path: (w, h) => ellipse(w / 2, h / 2, w / 2, h / 2) + line(0, h / 2, w, h / 2),

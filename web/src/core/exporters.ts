@@ -1,6 +1,8 @@
 import type { IUI } from 'leafer-editor'
 import type { PosterEditor } from './editor'
 import { isConnector, isFlowNode } from './flow'
+import type { PresentSlide } from './pptAnim'
+import { CHART_COLORS } from './chart'
 
 /** 依次加载每一页并回调（由 store.forEachPage 提供） */
 export type PageIterator = (fn: (index: number, name: string, notes: string) => Promise<void>) => Promise<void>
@@ -113,6 +115,39 @@ export async function exportPptx(ed: PosterEditor, eachPage: PageIterator, filen
       const pos = { x: b.x * k, y: b.y * k, w: Math.max(b.width, 1) * k, h: Math.max(b.height, 1) * k }
       const plain = !anyUi.shadow && !anyUi.innerShadow && !anyUi.blur && !ui.rotation && !ui.skewX && !ui.skewY && (ui.scaleX ?? 1) > 0 && (ui.scaleY ?? 1) > 0
 
+      // 图表：导出为 PowerPoint 原生图表（可在 PowerPoint 中编辑数据）
+      const chart = anyUi.data?.chart
+      if (chart && plain) {
+        const type = chart.type === 'line' ? pptx.ChartType.line : chart.type === 'pie' ? pptx.ChartType.pie : chart.type === 'donut' ? pptx.ChartType.doughnut : pptx.ChartType.bar
+        const pie = chart.type === 'pie' || chart.type === 'donut'
+        const colors = pie
+          ? chart.labels.map((_: string, i: number) => (i === 0 ? chart.series[0]?.color : CHART_COLORS[i % CHART_COLORS.length]))
+          : chart.series.map((s: any) => s.color)
+        slide.addChart(
+          type,
+          (pie ? chart.series.slice(0, 1) : chart.series).map((s: any) => ({ name: s.name, labels: chart.labels, values: s.values.map((v: number) => v || 0) })),
+          {
+            ...pos,
+            barDir: chart.type === 'hbar' ? 'bar' : 'col',
+            chartColors: colors.map((c: string) => (parseColor(c)?.hex ?? '4F7CFF')),
+            showTitle: !!chart.title,
+            title: chart.title,
+            titleFontSize: pt(chart.fontSize * 1.3),
+            showLegend: chart.showLegend,
+            legendPos: 'b',
+            legendFontSize: pt(chart.fontSize),
+            showValue: chart.showValues && !pie,
+            showPercent: chart.showValues && pie,
+            dataLabelFontSize: pt(chart.fontSize * 0.85),
+            catAxisLabelFontSize: pt(chart.fontSize * 0.9),
+            valAxisLabelFontSize: pt(chart.fontSize * 0.85),
+            valGridLine: chart.showGrid ? { color: 'E2E8F0', size: 1 } : { style: 'none' },
+            holeSize: chart.type === 'donut' ? 58 : undefined,
+          } as any,
+        )
+        return
+      }
+
       // 普通分组：递归处理子元素（流程图节点 / 连线整体导出为图片）
       if ((ui.tag === 'Group' || ui.tag === 'Box') && !isFlowNode(ui) && !isConnector(ui) && !anyUi.fill && plain) {
         for (const c of ui.children as IUI[]) await handle(c)
@@ -176,14 +211,26 @@ export async function exportPptx(ed: PosterEditor, eachPage: PageIterator, filen
   download(blob, `${filename}.pptx`)
 }
 
-/** 放映用：每页渲染为图片 */
-export async function renderSlides(ed: PosterEditor, eachPage: PageIterator, maxWidth = 1920) {
-  const out: { src: string; notes: string; name: string }[] = []
+/** 放映用：每页渲染为底图，带进入动画的元素单独渲染，放映时按顺序叠加出现 */
+export async function renderSlides(ed: PosterEditor, eachPage: PageIterator, maxWidth = 1920): Promise<PresentSlide[]> {
+  const out: PresentSlide[] = []
   await eachPage(async (_i, name, notes) => {
     ed.app.editor.cancel()
-    const ratio = Math.min(2, Math.max(0.5, maxWidth / (ed.size.width || maxWidth)))
-    const res: any = await ed.frame.export('png', { pixelRatio: ratio })
-    out.push({ src: res.data as string, notes, name })
+    const frame = ed.frame
+    const { width: W, height: H } = ed.size
+    const ratio = Math.min(2, Math.max(0.5, maxWidth / (W || maxWidth)))
+    const animated = (frame.children as IUI[])
+      .filter((u) => u.visible !== false && (u as any).data?.anim)
+      .sort((a, b) => (a as any).data.anim.order - (b as any).data.anim.order)
+    animated.forEach((u) => (u.visible = false))
+    const res: any = await frame.export('png', { pixelRatio: ratio })
+    animated.forEach((u) => (u.visible = true))
+    const anims: PresentSlide['anims'] = []
+    for (const u of animated) {
+      const img = await elementImage(u, frame)
+      if (img) anims.push({ src: img.data, effect: (u as any).data.anim.effect, x: (img.x / W) * 100, y: (img.y / H) * 100, w: (img.w / W) * 100, h: (img.h / H) * 100 })
+    }
+    out.push({ src: res.data as string, notes, name, width: W, height: H, transition: (frame as any).data?.transition ?? 'none', anims })
   })
   return out
 }

@@ -41,6 +41,7 @@ const menus = computed<Menu[]>(() => {
         { cmd: 'save', label: '保存', icon: 'Finished', shortcut: `${mod}S`, divided: true },
         { cmd: 'saveAs', label: '另存为副本', icon: 'CopyDocument' },
         { cmd: 'template', label: '保存为模板…', icon: 'Collection' },
+        { cmd: 'share', label: '分享…', icon: 'Share' },
         { cmd: 'importJson', label: '导入 JSON…', icon: 'Upload', divided: true },
         { cmd: 'exportJson', label: '导出 JSON', icon: 'Document' },
         { cmd: 'export', label: '导出图片 / PDF / PPTX…', icon: 'Download' },

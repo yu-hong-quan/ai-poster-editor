@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { ElMessage } from 'element-plus'
 import { PosterEditor, blankPage } from '@/core/editor'
+import { History } from '@/core/history'
 import { loadFonts } from '@/core/fonts'
 import { uid, type CustomFont, type DocType, type LayerNode, type PageData, type PosterDoc, type SelectionInfo } from '@/core/types'
 import { DOC_TYPES } from '@/core/docTypes'
@@ -206,24 +207,27 @@ export const useEditorStore = defineStore('editor', () => {
       theme: docType.value === 'ppt' ? pptTheme.value : undefined,
       pages: pageData.map((p) => ({ ...p })),
       fonts: [...fonts.value],
+      master: master.value.length ? JSON.parse(JSON.stringify(master.value)) : undefined,
     }
   }
 
   async function loadDoc(doc: PosterDoc, meta: { title?: string; posterId?: string | null } = {}) {
     if (!doc?.pages?.length) throw new Error('海报数据为空')
     pageData = doc.pages.map((p) => ({ ...p, id: p.id || uid() }))
+    resetHistories()
     pages.value = pageData.map((p) => ({ id: p.id, name: p.name }))
     docType.value = doc.type ?? 'poster'
     pptTheme.value = doc.theme ?? 'business'
     thumbs.value = {}
     getEditor().setConnectMode(false)
     fonts.value = doc.fonts ?? []
+    master.value = doc.master ?? []
     title.value = meta.title ?? title.value
     posterId.value = meta.posterId ?? null
     if (!posterId.value) posterFolderId.value = null
     await loadFonts(fonts.value)
     currentPage.value = 0
-    getEditor().loadPage(pageData[0].json)
+    showPage(0)
     afterPageLoad()
     dirty.value = false
   }
@@ -293,10 +297,11 @@ export const useEditorStore = defineStore('editor', () => {
     pageData.splice(currentPage.value + 1, 0, page)
     pages.value = pageData.map((p) => ({ id: p.id, name: p.name }))
     currentPage.value = currentPage.value + 1
-    getEditor().loadPage(page.json)
+    showPage(currentPage.value)
     afterPageLoad()
     dirty.value = true
     scheduleDraft()
+    if (master.value.length) applyMaster()
   }
 
   /** 应用主题到全部幻灯片（只改颜色字体，保留内容） */
@@ -320,11 +325,12 @@ export const useEditorStore = defineStore('editor', () => {
     const newPages = slidesToPages(slides, getTheme(pptTheme.value), width, height)
     if (!newPages.length) return
     pageData = newPages
+    resetHistories()
     pages.value = pageData.map((p) => ({ id: p.id, name: p.name }))
     currentPage.value = 0
     thumbs.value = {}
     if (deckTitle) title.value = deckTitle
-    getEditor().loadPage(pageData[0].json)
+    showPage(0)
     afterPageLoad()
     dirty.value = true
     scheduleDraft()
@@ -339,16 +345,36 @@ export const useEditorStore = defineStore('editor', () => {
     for (let i = 0; i < pageData.length; i++) {
       if (thumbs.value[pageData[i].id] && i !== origin) continue
       currentPage.value = i
-      core.loadPage(pageData[i].json, i !== origin)
+      showPage(i)
       await new Promise((r) => setTimeout(r, 120))
       await updateThumb()
     }
     currentPage.value = origin
-    core.loadPage(pageData[origin].json)
+    showPage(origin)
     afterPageLoad()
   }
 
   // ---------------------------------------------------------------- pages
+
+  /** 每页独立的撤销历史：切换页面后回来仍可撤销 / 重做 */
+  const histories = new Map<string, History>()
+  let shownPageId: string | null = null
+
+  /** 在画布上显示第 i 页，并接回该页自己的撤销历史 */
+  function showPage(i: number) {
+    const ed = getEditor()
+    if (shownPageId && pageData.some((p) => p.id === shownPageId)) histories.set(shownPageId, ed.history)
+    const page = pageData[i]
+    ed.loadPage(page.json)
+    const h = histories.get(page.id)
+    if (h) ed.adoptHistory(h)
+    shownPageId = page.id
+  }
+
+  function resetHistories() {
+    histories.clear()
+    shownPageId = null
+  }
 
   function switchPage(i: number) {
     if (i === currentPage.value || !pageData[i]) return
@@ -356,7 +382,7 @@ export const useEditorStore = defineStore('editor', () => {
     updateThumb()
     syncCurrentPage()
     currentPage.value = i
-    getEditor().loadPage(pageData[i].json)
+    showPage(i)
     afterPageLoad()
   }
 
@@ -376,10 +402,11 @@ export const useEditorStore = defineStore('editor', () => {
     pages.value = pageData.map((p) => ({ id: p.id, name: p.name }))
     const next = Math.min(i, pageData.length - 1)
     currentPage.value = next
-    getEditor().loadPage(pageData[next].json)
+    showPage(next)
     afterPageLoad()
     dirty.value = true
     scheduleDraft()
+    if (master.value.length) applyMaster()
   }
 
   function renamePage(i: number, name: string) {
@@ -398,6 +425,112 @@ export const useEditorStore = defineStore('editor', () => {
     if (currentPage.value === from) currentPage.value = to
     else if (currentPage.value === to) currentPage.value = from
     dirty.value = true
+    if (master.value.length) applyMaster()
+  }
+
+  // ---------------------------------------------------------------- PPT 母版 / 切换效果
+
+  /**
+   * 母版：放到每一页上的元素（Logo、页脚、页码等），保存在文档的 master 中。
+   * 每页里带 data.master 标记的元素由母版生成，默认锁定；页码元素中的 {n} / {total} 自动替换。
+   */
+  const master = ref<any[]>([])
+
+  function masterCopy(json: any) {
+    const c = JSON.parse(JSON.stringify(json))
+    delete c.id
+    c.locked = true
+    c.data = { ...(c.data ?? {}), master: true }
+    return c
+  }
+
+  /** 把母版同步到全部页面（替换各页原有的母版元素，重算页码） */
+  function applyMaster() {
+    syncCurrentPage()
+    const total = pageData.length
+    pageData.forEach((p, i) => {
+      const own = ((p.json.children as any[]) ?? []).filter((c) => !c.data?.master)
+      const m = master.value.map((j) => {
+        const c = JSON.parse(JSON.stringify(j))
+        if (c.data?.pageNumber) c.text = String(c.data.format ?? '{n}').replace('{n}', String(i + 1)).replace('{total}', String(total))
+        return c
+      })
+      p.json = { ...p.json, children: [...own, ...m] }
+    })
+    const ed = getEditor()
+    ed.loadPage(pageData[currentPage.value].json, false)
+    ed.commit()
+    afterPageLoad()
+    thumbs.value = {}
+    dirty.value = true
+    scheduleDraft()
+    setTimeout(() => refreshAllThumbs(), 200)
+  }
+
+  /** 选中的元素设为母版（从当前页移出，放到每一页） */
+  function setMasterFromSelection() {
+    const ed = getEditor()
+    const list = ed.selected.filter((u) => u.parent === ed.frame && !(u as any).data?.master)
+    if (!list.length) return ElMessage.warning('请先在画布上选中要放到每一页的元素，例如 Logo、页脚文字')
+    const items = list.map((u) => masterCopy(u.toJSON()))
+    ed.app.editor.cancel()
+    list.forEach((u) => u.remove())
+    master.value = [...master.value, ...items]
+    applyMaster()
+    ElMessage.success(`已加入母版，${pageData.length} 页都会显示`)
+  }
+
+  /** 添加页码（右下角，格式「n / total」） */
+  function addPageNumber() {
+    if (master.value.some((j) => j.data?.pageNumber)) return ElMessage.info('已经有页码了')
+    const { width: W, height: H } = getEditor().size
+    const t = getTheme(pptTheme.value)
+    master.value = [
+      ...master.value,
+      masterCopy({
+        tag: 'Text',
+        name: '页码',
+        text: '{n}',
+        x: W - 260,
+        y: H - 80,
+        width: 200,
+        fontSize: Math.round(H * 0.024),
+        fill: (t as any).muted ?? '#94a3b8',
+        textAlign: 'right',
+        editable: true,
+        data: { pageNumber: true, format: '{n} / {total}' },
+      }),
+    ]
+    applyMaster()
+  }
+
+  /** 修改母版：解锁当前页的母版元素编辑后，用它们更新全部页面 */
+  function updateMasterFromPage() {
+    syncCurrentPage()
+    const items = ((pageData[currentPage.value].json.children as any[]) ?? []).filter((c) => c.data?.master)
+    master.value = items.map((c) => {
+      const m = masterCopy(c)
+      // 页码保留占位符，避免把当前页的数字写死
+      if (m.data?.pageNumber) m.text = '{n}'
+      return m
+    })
+    applyMaster()
+    ElMessage.success('母版已更新到全部页面')
+  }
+
+  function clearMaster() {
+    master.value = []
+    applyMaster()
+  }
+
+  /** 把当前页的切换效果应用到全部页面 */
+  function applyTransitionToAll(effect: string) {
+    syncCurrentPage()
+    pageData.forEach((p) => (p.json = { ...p.json, data: { ...(p.json.data ?? {}), transition: effect } }))
+    getEditor().setTransition(effect)
+    dirty.value = true
+    scheduleDraft()
+    ElMessage.success('已应用到全部页面')
   }
 
   /** 依次渲染每一页（用于导出全部页面 / 放映 / PPTX） */
@@ -407,14 +540,15 @@ export const useEditorStore = defineStore('editor', () => {
     for (let i = 0; i < pageData.length; i++) {
       if (i !== currentPage.value) {
         currentPage.value = i
-        getEditor().loadPage(pageData[i].json)
+        showPage(i)
         await new Promise((r) => setTimeout(r, 300))
       }
+      await getEditor().ensureWebFonts()
       await fn(i, pageData[i].name, pageData[i].notes ?? '')
     }
     if (currentPage.value !== origin) {
       currentPage.value = origin
-      getEditor().loadPage(pageData[origin].json)
+      showPage(origin)
     }
     afterPageLoad()
   }
@@ -567,6 +701,12 @@ export const useEditorStore = defineStore('editor', () => {
     renamePage,
     movePage,
     forEachPage,
+    master,
+    setMasterFromSelection,
+    addPageNumber,
+    updateMasterFromPage,
+    clearMaster,
+    applyTransitionToAll,
     addFont,
     save,
     saveAsTemplate,

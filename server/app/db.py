@@ -45,6 +45,13 @@ CREATE TABLE IF NOT EXISTS daily_pv (
     day TEXT PRIMARY KEY,
     pv INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS shares (
+    token TEXT PRIMARY KEY,          -- 分享链接中的随机串
+    poster_id TEXT NOT NULL UNIQUE,  -- 每个作品最多一个有效分享链接
+    user_id TEXT NOT NULL,
+    views INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS posters (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
@@ -410,7 +417,53 @@ def patch_poster(uid: str, pid: str, fields: dict) -> dict | None:
 
 def delete_poster(uid: str, pid: str) -> bool:
     with conn() as c:
-        return c.execute("DELETE FROM posters WHERE id=? AND user_id=?", (pid, uid)).rowcount > 0
+        ok = c.execute("DELETE FROM posters WHERE id=? AND user_id=?", (pid, uid)).rowcount > 0
+        if ok:
+            c.execute("DELETE FROM shares WHERE poster_id=?", (pid,))
+        return ok
+
+
+# ---------- 分享链接 ----------
+
+def get_share(uid: str, pid: str) -> dict | None:
+    with conn() as c:
+        r = c.execute("SELECT token, views, created_at FROM shares WHERE poster_id=? AND user_id=?", (pid, uid)).fetchone()
+    return dict(r) if r else None
+
+
+def create_share(uid: str, pid: str, token: str) -> dict | None:
+    """为自己的作品开启分享；已开启则返回原链接"""
+    if not get_poster(uid, pid):
+        return None
+    existing = get_share(uid, pid)
+    if existing:
+        return existing
+    with conn() as c:
+        c.execute("INSERT INTO shares (token, poster_id, user_id, created_at) VALUES (?,?,?,?)", (token, pid, uid, time.time()))
+    return get_share(uid, pid)
+
+
+def delete_share(uid: str, pid: str) -> bool:
+    with conn() as c:
+        return c.execute("DELETE FROM shares WHERE poster_id=? AND user_id=?", (pid, uid)).rowcount > 0
+
+
+def get_shared(token: str, count_view: bool = True) -> dict | None:
+    """通过分享链接读取作品（公开，只读）"""
+    with conn() as c:
+        r = c.execute(
+            "SELECT p.id, p.title, p.data, p.doc_type, p.thumbnail, p.updated_at, u.nickname AS author, u.avatar AS author_avatar, s.views "
+            "FROM shares s JOIN posters p ON p.id = s.poster_id JOIN users u ON u.id = s.user_id WHERE s.token=?",
+            (token,),
+        ).fetchone()
+        if r and count_view:
+            c.execute("UPDATE shares SET views = views + 1 WHERE token=?", (token,))
+    if not r:
+        return None
+    d = dict(r)
+    d["data"] = json.loads(d["data"])
+    d.pop("id", None)  # 不暴露作品 ID
+    return d
 
 
 # ---------- templates ----------

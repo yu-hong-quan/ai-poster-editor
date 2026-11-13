@@ -8,6 +8,13 @@ import FillEditor from '../FillEditor.vue'
 /** 流程图节点 / 连线 属性 */
 const store = useEditorStore()
 const sel = computed(() => store.selection!)
+const SIDE_OPTS = [
+  { label: '自动', value: '' },
+  { label: '上', value: 'top' },
+  { label: '下', value: 'bottom' },
+  { label: '左', value: 'left' },
+  { label: '右', value: 'right' },
+]
 const f = computed(() => (sel.value.flow ?? {}) as Record<string, any>)
 const ed = () => getEditor()
 
@@ -121,6 +128,22 @@ const multipleNodes = computed(() => sel.value.count > 1)
       </el-radio-group>
     </div>
     <div class="row">
+      <label>出线</label>
+      <el-select :model-value="f.fromSide || ''" style="flex: 1" @change="(v: any) => conn({ fromSide: v || undefined })">
+        <el-option v-for="o in SIDE_OPTS" :key="o.value" :label="o.label" :value="o.value" />
+      </el-select>
+      <label style="width: auto">入线</label>
+      <el-select :model-value="f.toSide || ''" style="flex: 1" @change="(v: any) => conn({ toSide: v || undefined })">
+        <el-option v-for="o in SIDE_OPTS" :key="o.value" :label="o.label" :value="o.value" />
+      </el-select>
+    </div>
+    <div v-if="f.route === 'orthogonal'" class="row">
+      <label>拐点</label>
+      <span class="muted bend-state">{{ f.bend ? '已手动调整' : '自动' }}</span>
+      <el-button v-if="f.bend" size="small" @click="conn({ bend: undefined })">恢复自动</el-button>
+    </div>
+    <p class="tip">拖动连线中间的圆点可调整拐点（双击圆点恢复）；连线模式下点在节点边缘，会吸附到该边的连接点。</p>
+    <div class="row">
       <label>颜色</label>
       <el-color-picker :model-value="f.stroke" @change="(c: any) => conn({ stroke: c ?? '#475569' })" />
       <el-input-number :model-value="f.strokeWidth" :min="1" :max="20" :step="0.5" controls-position="right" style="width: 110px" @change="(v: any) => conn({ strokeWidth: v })" />
@@ -151,6 +174,10 @@ const multipleNodes = computed(() => sel.value.count > 1)
 </template>
 
 <style scoped>
+.bend-state {
+  flex: 1;
+  font-size: 13px;
+}
 .mt {
   margin-top: 8px;
 }

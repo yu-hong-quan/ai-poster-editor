@@ -1,4 +1,5 @@
 import mimetypes
+import secrets
 import re
 import time
 from contextlib import asynccontextmanager
@@ -221,6 +222,48 @@ def delete_poster(pid: str, user: dict = User):
     if not db.delete_poster(user["id"], pid):
         raise HTTPException(404, "海报不存在")
     return {"ok": True}
+
+
+# ======================= 分享链接 =======================
+
+@app.get("/api/posters/{pid}/share")
+def get_share(pid: str, user: dict = User):
+    if not db.get_poster(user["id"], pid):
+        raise HTTPException(404, "作品不存在")
+    return {"share": db.get_share(user["id"], pid)}
+
+
+@app.post("/api/posters/{pid}/share")
+def create_share(pid: str, user: dict = User):
+    s = db.create_share(user["id"], pid, secrets.token_urlsafe(12))
+    if not s:
+        raise HTTPException(404, "作品不存在")
+    return {"share": s}
+
+
+@app.delete("/api/posters/{pid}/share")
+def delete_share(pid: str, user: dict = User):
+    db.delete_share(user["id"], pid)
+    return {"ok": True}
+
+
+@app.get("/api/share/{token}")
+def view_share(token: str):
+    s = db.get_shared(token)
+    if not s:
+        raise HTTPException(404, "分享链接已失效或不存在")
+    return s
+
+
+@app.post("/api/share/{token}/copy")
+def copy_share(token: str, user: dict = User):
+    """把别人分享的作品复制一份到自己的作品中"""
+    s = db.get_shared(token, count_view=False)
+    if not s:
+        raise HTTPException(404, "分享链接已失效或不存在")
+    p = db.create_poster(user["id"], f"{s['title']}（副本）", s["data"], s.get("thumbnail"))
+    p.pop("data", None)
+    return p
 
 
 # ======================= 模板 =======================

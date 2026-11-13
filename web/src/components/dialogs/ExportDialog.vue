@@ -32,6 +32,7 @@ async function doExport() {
     } else if (format.value === 'pptx') {
       await exportPptx(ed, store.forEachPage, base, pptxMode.value)
     } else if (scope.value === 'current' || store.pages.length === 1) {
+      await ed.ensureWebFonts()
       await ed.exportImage(base, format.value as 'png', ratio.value, quality.value)
     } else {
       await store.forEachPage(async (i, name) => {

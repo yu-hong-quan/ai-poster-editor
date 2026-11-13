@@ -7,6 +7,9 @@ import { buildShadow, parseShadow } from '@/core/paint'
 import { aiApi } from '@/api'
 import FillEditor from '../FillEditor.vue'
 import FlowProps from './FlowProps.vue'
+import ChartProps from './ChartProps.vue'
+import SwimlaneProps from './SwimlaneProps.vue'
+import { ANIM_EFFECTS } from '@/core/pptAnim'
 import { DEFAULT_3D, type Text3D } from '@/core/text3d'
 
 const store = useEditorStore()
@@ -26,10 +29,10 @@ const TAG_LABEL: Record<string, string> = {
   Box: '容器',
   Multiple: '多个元素',
 }
-const typeLabel = computed(() => (sel.value.isConnector ? '连线' : sel.value.isFlowNode ? '流程节点' : sel.value.isImage ? '图片' : (TAG_LABEL[sel.value.tag] ?? sel.value.tag)))
+const typeLabel = computed(() => (sel.value.isChart ? '图表' : sel.value.isSwimlane ? '泳道' : sel.value.isConnector ? '连线' : sel.value.isFlowNode ? '流程节点' : sel.value.isImage ? '图片' : (TAG_LABEL[sel.value.tag] ?? sel.value.tag)))
 /** 流程图节点 / 连线使用专用面板，隐藏通用的填充、形状、描边设置 */
-const special = computed(() => !!sel.value.isFlowNode || !!sel.value.isConnector)
-const isShape = computed(() => !sel.value.isText && !sel.value.isLine && !sel.value.isGroup && sel.value.count === 1)
+const special = computed(() => !!sel.value.isFlowNode || !!sel.value.isConnector || !!sel.value.isChart || !!sel.value.isSwimlane)
+const isShape = computed(() => !sel.value.isText && !sel.value.isLine && !sel.value.isGroup && !sel.value.isChart && !sel.value.isSwimlane && sel.value.count === 1)
 const supportsRadius = computed(() => sel.value.count === 1 && ['Rect', 'Box', 'Polygon', 'Star'].includes(sel.value.tag))
 
 function set(props: Record<string, any>) {
@@ -123,6 +126,21 @@ watch(
     </div>
 
     <FlowProps v-if="sel.isFlowNode || sel.isConnector || (sel.count > 1 && store.docType === 'flowchart')" />
+    <ChartProps v-if="sel.isChart" />
+    <SwimlaneProps v-if="sel.isSwimlane" />
+
+    <!-- PPT 进入动画（放映时按顺序点击出现） -->
+    <div v-if="store.docType === 'ppt' && p.anim !== null && !sel.isConnector" class="panel-section">
+      <div class="panel-title">
+        动画
+        <span v-if="p.anim && sel.count === 1" class="muted small">第 {{ p.animOrder }} 个出现</span>
+      </div>
+      <el-select :model-value="p.anim || ''" class="w-full" placeholder="无动画" @change="(v: any) => ed().setAnimation(v || null)">
+        <el-option label="无动画" value="" />
+        <el-option v-for="a in ANIM_EFFECTS" :key="a.value" :label="a.label" :value="a.value" />
+      </el-select>
+      <p class="tip">放映时点击鼠标或按 → 依次出现；顺序可在左侧「版式」面板的「本页动画」中调整。</p>
+    </div>
 
     <!-- 分组 -->
     <div v-if="!sel.isConnector" class="panel-section group-sec">
