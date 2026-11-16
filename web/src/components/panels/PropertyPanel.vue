@@ -386,13 +386,23 @@ watch(
       <div class="ops">
         <el-button @click="ed().duplicate()"><el-icon><CopyDocument /></el-icon>&nbsp;副本</el-button>
         <el-button @click="ed().toggleLock()"><el-icon><Lock /></el-icon>&nbsp;{{ p.locked ? '解锁' : '锁定' }}</el-button>
-        <el-button type="danger" plain @click="ed().deleteSelected()"><el-icon><Delete /></el-icon></el-button>
+        <el-tooltip :content="p.locked ? '已锁定，请先解锁' : '删除'">
+          <el-button type="danger" plain :disabled="p.locked" @click="ed().deleteSelected()"><el-icon><Delete /></el-icon></el-button>
+        </el-tooltip>
       </div>
+      <div v-if="p.locked" class="lock-tip"><el-icon><Lock /></el-icon>&nbsp;已锁定：不能移动、缩放或删除，点「解锁」后再编辑</div>
     </div>
   </div>
 </template>
 
 <style scoped>
+.lock-tip {
+  display: flex;
+  align-items: center;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--el-color-warning);
+}
 .head {
   display: flex;
   align-items: center;

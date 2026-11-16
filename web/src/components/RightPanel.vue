@@ -4,9 +4,10 @@ import { useEditorStore } from '@/stores/editor'
 import PropertyPanel from './panels/PropertyPanel.vue'
 import CanvasPanel from './panels/CanvasPanel.vue'
 import LayerPanel from './panels/LayerPanel.vue'
+import HistoryPanel from './panels/HistoryPanel.vue'
 
 const store = useEditorStore()
-const tab = ref<'props' | 'layers'>('props')
+const tab = ref<'props' | 'layers' | 'history'>('props')
 defineExpose({ tab })
 </script>
 
@@ -15,6 +16,7 @@ defineExpose({ tab })
     <div class="tabs guest-allow">
       <div class="tab" :class="{ active: tab === 'props' }" @click="tab = 'props'">属性</div>
       <div class="tab" :class="{ active: tab === 'layers' }" @click="tab = 'layers'">图层</div>
+      <div class="tab" :class="{ active: tab === 'history' }" @click="tab = 'history'">记录</div>
       <div v-if="store.compact" class="close" @click="store.rightOpen = false"><el-icon :size="18"><Close /></el-icon></div>
     </div>
     <div class="body scroll-y">
@@ -22,7 +24,8 @@ defineExpose({ tab })
         <PropertyPanel v-if="store.selection" />
         <CanvasPanel v-else />
       </template>
-      <LayerPanel v-else />
+      <LayerPanel v-else-if="tab === 'layers'" />
+      <HistoryPanel v-else />
     </div>
   </aside>
 </template>

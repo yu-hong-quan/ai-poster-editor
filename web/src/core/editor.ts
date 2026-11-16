@@ -1,5 +1,6 @@
-import { App, Frame, UI, Group, RenderEvent, ResizeEvent, EditorEvent, EditorScaleEvent, PointerEvent, type IUI, type IUIInputData } from 'leafer-editor'
+import { App, Frame, UI, Group, RenderEvent, ResizeEvent, EditorEvent, EditorScaleEvent, PointerEvent, DragEvent, type IUI, type IUIInputData } from 'leafer-editor'
 import { History } from './history'
+import { describeChange } from './historyLabel'
 import { isWebFont, loadWebFontText, primaryFamily } from './webFonts'
 import { buildChart, defaultChart, type ChartSpec, type ChartType } from './chart'
 import { buildSwimlane, defaultSwimlane, type SwimlaneSpec } from './swimlane'
@@ -101,6 +102,10 @@ export class PosterEditor {
   app: App
   frame!: Frame
   history = new History()
+  /** 下一次记录历史时使用的操作说明（不设置则自动推断） */
+  private pendingLabel: string | undefined
+  /** 给用户的提示（由外部接入消息组件） */
+  notice: (msg: string) => void = () => {}
   snapper: Snapper
   flow: FlowManager
 
@@ -153,6 +158,14 @@ export class PosterEditor {
       }),
     )
     this.app.on(PointerEvent.TAP, (e: PointerEvent) => this.onConnectTap(e))
+    // 拖动已锁定的元素时提示（锁定元素可以选中，但不能移动 / 缩放 / 删除）
+    this.app.on(DragEvent.START, (e: DragEvent) => {
+      const list = this.selected
+      if (!list.length || !list.every((u) => u.locked) || this.handMode) return
+      for (let t = e.target as IUI | undefined; t && t !== this.frame; t = t.parent as IUI) {
+        if (list.includes(t)) return this.notice('元素已锁定，请先解锁再移动')
+      }
+    })
     // 连线模式：悬停节点显示连接点
     this.app.on(PointerEvent.MOVE, (e: PointerEvent) => {
       if (!this.connectMode) return
@@ -241,18 +254,30 @@ export class PosterEditor {
     this.scheduleWebFonts()
     if (this.app.editor?.dragging) return this.scheduleChange()
     const snap = this.serialize()
+    const label = this.pendingLabel
+    this.pendingLabel = undefined
     if (Date.now() < this.ignoreChangeUntil) {
       this.history.replaceCurrent(snap)
-    } else if (this.history.push(snap)) {
+    } else if (snap !== this.history.current && this.history.push(snap, label ?? this.describe(snap))) {
       this.emit('change')
       this.emit('history')
     }
     this.emit('view')
   }
 
-  /** 外部（属性面板等）修改后立即触发一次检查 */
-  commit() {
+  /** 外部（属性面板等）修改后立即触发一次检查；label 为操作记录中的说明，不传则自动推断 */
+  commit(label?: string) {
+    if (label) this.pendingLabel = label
     this.scheduleChange()
+  }
+
+  private describe(snap: string): string {
+    try {
+      const prev = this.history.current
+      return describeChange(prev ? JSON.parse(prev) : null, JSON.parse(snap))
+    } catch {
+      return '编辑'
+    }
   }
 
   // ------------------------------------------------------------------ page / data
@@ -304,6 +329,12 @@ export class PosterEditor {
 
   redo() {
     const s = this.history.redo()
+    if (s) this.restore(s)
+  }
+
+  /** 操作记录：回到第 index 步 */
+  gotoHistory(index: number) {
+    const s = this.history.goto(index)
     if (s) this.restore(s)
   }
 
@@ -915,7 +946,10 @@ export class PosterEditor {
 
   deleteSelected() {
     const list = this.selected.filter((u) => !u.locked)
-    if (!list.length) return
+    if (!list.length) {
+      if (this.selected.length) this.notice('元素已锁定，请先解锁再删除')
+      return
+    }
     this.app.editor.cancel()
     list.forEach((ui) => ui.destroy())
     this.flow.removeDangling()
@@ -948,7 +982,7 @@ export class PosterEditor {
       return ui
     })
     this.app.editor.select(this.flow.remapPasted(added))
-    this.commit()
+    this.commit('粘贴')
   }
 
   duplicate() {
@@ -962,7 +996,7 @@ export class PosterEditor {
       return c
     })
     this.app.editor.select(this.flow.remapPasted(added))
-    this.commit()
+    this.commit('创建副本')
   }
 
   // ------------------------------------------------------------------ 元素分组
@@ -1004,7 +1038,7 @@ export class PosterEditor {
     } else {
       g = this.app.editor.group(new Group({ editable: true, name: groupName }))
     }
-    this.commit()
+    this.commit(`成组 ${groupName}`)
     this.emit('change')
     return g
   }
@@ -1026,7 +1060,7 @@ export class PosterEditor {
       g.destroy()
     }
     this.app.editor.select(released)
-    this.commit()
+    this.commit('解散分组')
     this.emit('change')
   }
 
@@ -1046,7 +1080,7 @@ export class PosterEditor {
       }
     }
     this.app.editor.cancel()
-    this.commit()
+    this.commit('解散全部分组')
     this.emit('change')
   }
 
@@ -1063,7 +1097,7 @@ export class PosterEditor {
     }
     this.closeOpenedGroups()
     this.app.editor.select(list)
-    this.commit()
+    this.commit('移出分组')
     this.emit('change')
   }
 
@@ -1075,7 +1109,7 @@ export class PosterEditor {
     const old = ui.parent
     ui.dropTo(g)
     if (old && old !== this.frame && isGroupTag(old.tag) && !old.children.length) old.destroy()
-    this.commit()
+    this.commit('移入分组')
     this.emit('change')
   }
 
@@ -1207,7 +1241,7 @@ export class PosterEditor {
   flip(axis: 'x' | 'y') {
     if (!this.selected.length) return
     this.app.editor.flip(axis)
-    this.commit()
+    this.commit(axis === 'x' ? '水平翻转' : '垂直翻转')
   }
 
   /** 对齐：单选相对画板，多选相对选区 */

@@ -33,6 +33,16 @@ interface Step {
   fwd: Patch
   /** 本状态 → 上一状态 */
   back: Patch
+  /** 操作说明（如“移动 文字「标题」”） */
+  label: string
+  /** 操作时间 */
+  time: number
+}
+
+/** 操作记录中的一项（index 0 为最早保留的状态） */
+export interface HistoryEntry {
+  label: string
+  time: number
 }
 
 export class History {
@@ -40,12 +50,15 @@ export class History {
   /** 已应用的步数（0 = 最早保留的状态） */
   private pos = 0
   private cur: string | undefined
+  /** 最早保留状态的说明 / 时间 */
+  private base: HistoryEntry = { label: '打开', time: Date.now() }
   constructor(private limit = 200) {}
 
-  reset(snapshot: string) {
+  reset(snapshot: string, label = '打开') {
     this.steps = []
     this.pos = 0
     this.cur = snapshot
+    this.base = { label, time: Date.now() }
   }
 
   get current(): string | undefined {
@@ -53,17 +66,18 @@ export class History {
   }
 
   /** 记录新状态；与当前一致则忽略。返回是否真的记录了 */
-  push(snapshot: string): boolean {
+  push(snapshot: string, label = '编辑'): boolean {
     if (this.cur === undefined) {
       this.reset(snapshot)
       return true
     }
     if (snapshot === this.cur) return false
     this.steps.length = this.pos
-    this.steps.push({ fwd: diffText(this.cur, snapshot), back: diffText(snapshot, this.cur) })
+    this.steps.push({ fwd: diffText(this.cur, snapshot), back: diffText(snapshot, this.cur), label, time: Date.now() })
     this.pos++
     if (this.steps.length > this.limit) {
-      this.steps.shift()
+      const first = this.steps.shift()!
+      this.base = { label: first.label, time: first.time }
       this.pos--
     }
     this.cur = snapshot
@@ -79,11 +93,11 @@ export class History {
     const old = this.cur
     if (this.pos > 0) {
       const prev = applyPatch(old, this.steps[this.pos - 1].back)
-      this.steps[this.pos - 1] = { fwd: diffText(prev, snapshot), back: diffText(snapshot, prev) }
+      this.steps[this.pos - 1] = { ...this.steps[this.pos - 1], fwd: diffText(prev, snapshot), back: diffText(snapshot, prev) }
     }
     if (this.pos < this.steps.length) {
       const next = applyPatch(old, this.steps[this.pos].fwd)
-      this.steps[this.pos] = { fwd: diffText(snapshot, next), back: diffText(next, snapshot) }
+      this.steps[this.pos] = { ...this.steps[this.pos], fwd: diffText(snapshot, next), back: diffText(next, snapshot) }
     }
     this.cur = snapshot
   }
@@ -104,6 +118,26 @@ export class History {
   redo(): string | undefined {
     if (!this.canRedo || this.cur === undefined) return undefined
     this.cur = applyPatch(this.cur, this.steps[this.pos++].fwd)
+    return this.cur
+  }
+
+  /** 当前所处的位置（0 = 最早保留的状态，与 entries 下标对应） */
+  get position() {
+    return this.pos
+  }
+
+  /** 全部操作记录：[最早状态, 第 1 步, 第 2 步, ...]，position 之后的为可重做的步骤 */
+  get entries(): HistoryEntry[] {
+    return [this.base, ...this.steps.map((s) => ({ label: s.label, time: s.time }))]
+  }
+
+  /** 跳到第 index 项记录对应的状态 */
+  goto(index: number): string | undefined {
+    if (this.cur === undefined) return undefined
+    const to = Math.max(0, Math.min(this.steps.length, index))
+    if (to === this.pos) return undefined
+    while (this.pos > to) this.cur = applyPatch(this.cur, this.steps[--this.pos].back)
+    while (this.pos < to) this.cur = applyPatch(this.cur, this.steps[this.pos++].fwd)
     return this.cur
   }
 

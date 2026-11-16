@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { ElMessage } from 'element-plus'
 import { PosterEditor, blankPage } from '@/core/editor'
-import { History } from '@/core/history'
+import { History, type HistoryEntry } from '@/core/history'
 import { loadFonts } from '@/core/fonts'
 import { uid, type CustomFont, type DocType, type LayerNode, type PageData, type PosterDoc, type SelectionInfo } from '@/core/types'
 import { DOC_TYPES } from '@/core/docTypes'
@@ -91,6 +91,9 @@ export const useEditorStore = defineStore('editor', () => {
   const handMode = ref(false)
   const canUndo = ref(false)
   const canRedo = ref(false)
+  /** 操作记录 */
+  const historyEntries = shallowRef<HistoryEntry[]>([])
+  const historyPos = ref(0)
   const dirty = ref(false)
   const saving = ref(false)
   const fonts = ref<CustomFont[]>([])
@@ -141,7 +144,10 @@ export const useEditorStore = defineStore('editor', () => {
     core.on('history', () => {
       canUndo.value = core!.history.canUndo
       canRedo.value = core!.history.canRedo
+      historyEntries.value = core!.history.entries
+      historyPos.value = core!.history.position
     })
+    core.notice = (msg) => ElMessage.warning(msg)
     core.on('view', () => {
       zoom.value = core!.zoom
       handMode.value = core!.handMode
@@ -760,6 +766,8 @@ export const useEditorStore = defineStore('editor', () => {
     handMode,
     canUndo,
     canRedo,
+    historyEntries,
+    historyPos,
     dirty,
     saving,
     fonts,
