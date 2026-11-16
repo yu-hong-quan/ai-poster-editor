@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>绘境 30 秒介绍</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@900&family=ZCOOL+XiaoWei&family=Outfit:wght@400;600;700&display=swap">
+<style>
+/* Layout: a single 1280×720 "film" stage scaled to the viewport, with a player bar beneath. Single committed look: dark screening room around a light, canvas-like stage. */
+:root {
+  --room: #0d1120; --room-2: #161b30; --room-fg: #e6e9f5; --room-muted: #8d95b3;
+  --stage: #f4f6fb; --ink: #141a33; --muted: #5b6480; --line: #dfe4f0;
+  --brand: #4f7cff; --brand-deep: #2f5bea; --brand-soft: #e6edff; --guide: #ff3d8b;
+  --f-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --f-brand: "Noto Serif SC", "Songti SC", "SimSun", serif;
+  --f-poster: "ZCOOL XiaoWei", "Noto Serif SC", "Songti SC", serif;
+  --f-num: "Outfit", "Noto Sans SC", system-ui, sans-serif;
+  color-scheme: dark;
+}
+html, body { background: var(--room); color: var(--room-fg); }
+body { font-family: var(--f-body); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 40px; }
+.wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 14px; }
+.viewport { position: relative; width: 100%; max-width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 14px; background: var(--stage); box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+#stage { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; transform: scale(var(--s, 1)); overflow: hidden; color: var(--ink);
+  background-color: var(--stage);
+  background-image: radial-gradient(rgba(79,124,255,.16) 1.2px, transparent 1.3px); background-size: 24px 24px; }
+
+/* Player bar */
+.bar { display: flex; align-items: center; gap: 12px; background: var(--room-2); border-radius: 12px; padding: 10px 14px; }
+.bar button { appearance: none; border: 0; background: transparent; color: var(--room-fg); width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; flex: none; }
+.bar button:hover { background: rgba(255,255,255,.08); }
+.bar button:focus-visible, #scrub:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.bar svg { width: 20px; height: 20px; fill: currentColor; }
+#scrub { flex: 1; min-width: 0; accent-color: var(--brand); }
+.time { font-family: var(--f-num); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--room-muted); flex: none; }
+.chapters { display: flex; flex-wrap: wrap; gap: 6px; }
+.chapters button { appearance: none; border: 1px solid #2a3150; background: transparent; color: var(--room-muted); font: 500 12px var(--f-body); padding: 5px 10px; border-radius: 999px; cursor: pointer; }
+.chapters button.on { color: var(--room-fg); border-color: var(--brand); background: rgba(79,124,255,.16); }
+.chapters button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* Stage pieces */
+.scene { position: absolute; inset: 0; visibility: hidden; }
+.abs { position: absolute; }
+.caption { position: absolute; left: 0; right: 0; bottom: 38px; text-align: center; font-size: 26px; font-weight: 700; letter-spacing: .02em; color: var(--ink); }
+.caption em { font-style: normal; color: var(--brand-deep); }
+#corner { position: absolute; left: 32px; top: 26px; display: flex; align-items: center; gap: 10px; font: 900 18px var(--f-brand); z-index: 5; visibility: hidden; }
+#corner svg { width: 30px; height: 30px; }
+#cursor { position: absolute; left: 0; top: 0; width: 26px; height: 26px; z-index: 20; visibility: hidden; filter: drop-shadow(0 3px 4px rgba(20,26,51,.3)); }
+#ripple { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--brand); z-index: 19; visibility: hidden; }
+
+/* S1 logo */
+#s1 .center { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; }
+#s1 .logo { width: 150px; height: 150px; margin-bottom: 14px; }
+.brand-name { font: 900 84px/1 var(--f-brand); letter-spacing: .12em; }
+.brand-tag { font-size: 24px; color: var(--muted); letter-spacing: .1em; }
+.brand-kinds { display: flex; gap: 10px; margin-top: 10px; }
+.brand-kinds span { background: var(--brand-soft); color: var(--brand-deep); font-weight: 700; font-size: 16px; padding: 6px 16px; border-radius: 999px; }
+
+/* Poster (shared) */
+.poster { position: absolute; width: 300px; height: 420px; border-radius: 6px; overflow: hidden; box-shadow: 0 18px 40px rgba(122,58,26,.25); }
+.p-bg { position: absolute; inset: 0; background: linear-gradient(160deg, #f8dfba 0%, #eca86f 58%, #c8693c 100%); }
+.p-sun { position: absolute; left: 50px; top: 178px; width: 200px; height: 200px; border-radius: 50%; background: rgba(255,243,221,.55); }
+.p-kicker { position: absolute; left: 0; right: 0; top: 48px; text-align: center; font: 600 11px var(--f-num); letter-spacing: .35em; color: #6a3518; }
+.p-title { position: absolute; left: 30px; top: 84px; width: 240px; height: 76px; text-align: center; font: 58px/76px var(--f-poster); color: #3b1d0e; text-shadow: 0 0px 0 rgba(200,105,60,0), 0 0px 0 rgba(122,58,26,0); }
+.p-sub { position: absolute; left: 0; right: 0; top: 164px; text-align: center; font-size: 14px; font-weight: 500; letter-spacing: .22em; color: #5a2e17; }
+.p-cup { position: absolute; left: 92px; top: 222px; width: 120px; height: 120px; }
+.cup-body { position: absolute; left: 8px; top: 16px; width: 88px; height: 82px; background: #fffaf2; border-radius: 4px 4px 40px 40px; }
+.cup-rim { position: absolute; left: 8px; top: 8px; width: 88px; height: 18px; border-radius: 50%; background: #7a4423; box-shadow: inset 0 0 0 4px #fffaf2; }
+.cup-handle { position: absolute; left: 86px; top: 30px; width: 30px; height: 36px; border: 8px solid #fffaf2; border-left: 0; border-radius: 0 20px 20px 0; }
+.cup-saucer { position: absolute; left: -6px; top: 92px; width: 118px; height: 18px; border-radius: 50%; background: #fff3e2; }
+.steam { position: absolute; top: -28px; width: 10px; height: 30px; border-left: 3px solid rgba(255,250,242,.85); border-radius: 50%; }
+.p-price { position: absolute; right: 20px; top: 286px; width: 74px; height: 74px; border-radius: 50%; background: #3b1d0e; color: #fff3dd; display: grid; place-content: center; text-align: center; font: 700 22px/1 var(--f-num); transform: rotate(-10deg); }
+.p-price small { display: block; font: 500 11px var(--f-body); margin-top: 3px; }
+.p-foot { position: absolute; left: 0; right: 0; bottom: 20px; text-align: center; font: 500 11px var(--f-body); color: #4a2512; letter-spacing: .08em; }
+.p-foot::before { content: ""; display: block; width: 36px; height: 1px; margin: 0 auto 8px; background: #4a2512; opacity: .5; }
+
+/* S2 AI */
+#prompt-card { left: 110px; top: 190px; width: 540px; background: #fff; border-radius: 18px; box-shadow: 0 20px 50px rgba(20,26,51,.10); border: 1px solid var(--line); padding: 30px 32px; }
+.eyebrow { display: inline-flex; align-items: center; gap: 8px; color: var(--brand-deep); font-weight: 700; font-size: 16px; }
+.eyebrow svg { width: 18px; height: 18px; fill: var(--brand); }
+.p-input { margin-top: 18px; height: 108px; border: 2px solid var(--brand); border-radius: 12px; padding: 14px 16px; font-size: 22px; font-weight: 500; line-height: 1.5; box-shadow: 0 0 0 5px rgba(79,124,255,.12); }
+.caret { display: inline-block; width: 2px; height: 26px; background: var(--brand); vertical-align: -4px; margin-left: 2px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.opts { display: flex; gap: 8px; margin-top: 14px; }
+.opts span { font-size: 14px; color: var(--muted); background: var(--stage); border: 1px solid var(--line); padding: 5px 12px; border-radius: 999px; }
+.gen-row { display: flex; align-items: center; gap: 22px; margin-top: 24px; }
+#gen-btn { flex: none; width: 190px; height: 54px; border-radius: 12px; background: linear-gradient(135deg, #60a5fa, var(--brand) 50%, var(--brand-deep)); color: #fff; font-weight: 700; font-size: 19px; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 10px 24px rgba(79,124,255,.35); }
+#gen-btn svg { width: 18px; height: 18px; fill: #fff; }
+.steps { display: grid; grid-template-columns: repeat(2, auto); gap: 8px 10px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; color: var(--ink); background: var(--brand-soft); padding: 4px 12px 4px 6px; border-radius: 999px; }
+.chip i { width: 18px; height: 18px; border-radius: 50%; background: var(--brand); display: grid; place-items: center; }
+.chip i::after { content: ""; width: 7px; height: 4px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg) translate(1px,-1px); }
+#artboard { left: 780px; top: 140px; width: 300px; height: 420px; }
+#artboard .label { position: absolute; left: 0; top: -28px; font: 500 13px var(--f-num); color: var(--muted); }
+#artboard .frame { position: absolute; inset: 0; border: 1.5px dashed #b9c4e4; border-radius: 6px; }
+#skeleton { position: absolute; inset: 0; border-radius: 6px; overflow: hidden; background: #e9edf7; visibility: hidden; }
+#skeleton::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.8) 50%, transparent 70%); background-size: 200% 100%; animation: shimmer 1s linear infinite; }
+#skeleton b { position: absolute; left: 50px; right: 50px; height: 14px; border-radius: 7px; background: #d8def0; }
+@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+
+/* S3 editor */
+#editor { left: 100px; top: 56px; width: 1080px; height: 556px; background: #fff; border-radius: 14px; box-shadow: 0 24px 60px rgba(20,26,51,.14); border: 1px solid var(--line); overflow: hidden; }
+.e-top { position: absolute; left: 0; right: 0; top: 0; height: 46px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 14px; padding: 0 16px; font-size: 14px; }
+.e-top svg { width: 22px; height: 22px; }
+.e-top .doc { font-weight: 700; }
+.e-top .sp { flex: 1; }
+.e-top .btn { padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.e-top .btn.pri { background: var(--brand); border-color: var(--brand); color: #fff; }
+.e-rail { position: absolute; left: 0; top: 46px; bottom: 0; width: 64px; border-right: 1px solid var(--line); display: grid; align-content: start; justify-items: center; gap: 6px; padding-top: 12px; }
+.e-rail div { width: 48px; height: 48px; border-radius: 10px; display: grid; place-items: center; font-size: 11px; color: var(--muted); }
+.e-rail div b { display: block; font: 700 17px var(--f-num); color: var(--ink); text-align: center; }
+.e-rail div.on { background: var(--brand-soft); }
+.e-rail div.on b { color: var(--brand-deep); }
+.e-canvas { position: absolute; left: 64px; right: 240px; top: 46px; bottom: 0; background-color: #eef1f8; background-image: radial-gradient(rgba(79,124,255,.14) 1px, transparent 1.2px); background-size: 18px 18px; }
+.e-panel { position: absolute; right: 0; top: 46px; bottom: 0; width: 240px; border-left: 1px solid var(--line); font-size: 13px; }
+.e-panel h4 { position: absolute; left: 16px; margin: 0; font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .1em; }
+.layer { position: absolute; left: 10px; right: 10px; height: 30px; border-radius: 7px; display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--ink); }
+.layer::before { content: ""; width: 14px; height: 14px; border-radius: 3px; border: 1.5px solid #aab3cc; }
+#layer-hl { position: absolute; left: 10px; right: 10px; top: 44px; height: 30px; border-radius: 7px; background: var(--brand-soft); box-shadow: inset 0 0 0 1.5px var(--brand); visibility: hidden; }
+.preset { position: absolute; top: 254px; width: 64px; height: 50px; border-radius: 9px; border: 1px solid var(--line); display: grid; place-items: center; font: 22px var(--f-poster); background: #fbf6ef; }
+.prop { position: absolute; left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; color: var(--muted); }
+.prop .track { width: 110px; height: 4px; border-radius: 2px; background: var(--line); position: relative; }
+.prop .track::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--v); border-radius: 2px; background: var(--brand); }
+.sel-ring { position: absolute; inset: -4px; border: 1.5px solid var(--brand); visibility: hidden; }
+.sel-ring i { position: absolute; width: 9px; height: 9px; background: #fff; border: 1.5px solid var(--brand); border-radius: 2px; }
+.sel-ring i:nth-child(1){left:-5px;top:-5px} .sel-ring i:nth-child(2){right:-5px;top:-5px} .sel-ring i:nth-child(3){left:-5px;bottom:-5px} .sel-ring i:nth-child(4){right:-5px;bottom:-5px}
+#guide { position: absolute; left: 149px; top: -20px; bottom: -20px; width: 0; border-left: 1.5px dashed var(--guide); visibility: hidden; }
+#guide span { position: absolute; top: -4px; left: 8px; white-space: nowrap; background: var(--guide); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px; }
+
+/* S4 PPT */
+.thumb { position: absolute; left: 190px; width: 128px; height: 72px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+.thumb .n { position: absolute; left: -26px; top: 26px; font: 600 13px var(--f-num); color: var(--muted); }
+#thumb-hl { position: absolute; left: 185px; top: 155px; width: 138px; height: 82px; border-radius: 9px; border: 2.5px solid var(--brand); }
+#deck { position: absolute; left: 368px; top: 150px; width: 720px; height: 405px; border-radius: 10px; overflow: hidden; box-shadow: 0 24px 60px rgba(20,26,51,.16); background: #fff; }
+.slide { position: absolute; inset: 0; }
+#sl1 { background: linear-gradient(135deg, #1f2d6b, #2f5bea); color: #fff; padding: 110px 70px; }
+#sl1 h2 { margin: 0; font: 900 56px/1.2 var(--f-body); letter-spacing: .04em; }
+#sl1 p { margin: 18px 0 0; font-size: 20px; opacity: .8; }
+#sl1 .bar1 { position: absolute; left: 70px; bottom: 80px; width: 80px; height: 6px; border-radius: 3px; background: #60a5fa; }
+#sl2 { background: #fff; padding: 46px 60px; }
+.sl-h { margin: 0; font: 700 30px var(--f-body); color: var(--ink); }
+.sl-note { position: absolute; right: 60px; top: 56px; font-size: 13px; color: var(--muted); }
+.chart { position: absolute; left: 60px; right: 60px; bottom: 50px; height: 250px; border-bottom: 1.5px solid var(--line); display: flex; align-items: flex-end; justify-content: space-around; }
+.chart .b { width: 64px; border-radius: 6px 6px 0 0; background: var(--brand); position: relative; }
+.chart .b:last-child { background: var(--brand-deep); }
+.chart .b span { position: absolute; left: 0; right: 0; top: -26px; text-align: center; font: 600 16px var(--f-num); color: var(--ink); }
+.chart .b em { position: absolute; left: 0; right: 0; bottom: -30px; text-align: center; font-style: normal; font-size: 14px; color: var(--muted); }
+#sl3 { background: #f7f9ff; padding: 56px 70px; }
+#sl3 ul { list-style: none; margin: 36px 0 0; padding: 0; display: grid; gap: 22px; }
+#sl3 li { display: flex; align-items: center; gap: 16px; font-size: 26px; font-weight: 500; color: var(--ink); }
+#sl3 li::before { content: ""; width: 12px; height: 12px; border-radius: 3px; background: var(--brand); transform: rotate(45deg); }
+.badge { position: absolute; display: inline-flex; align-items: center; gap: 8px; background: var(--ink); color: #fff; font: 700 15px var(--f-num); padding: 9px 16px; border-radius: 10px; box-shadow: 0 10px 24px rgba(20,26,51,.25); }
+.badge svg { width: 16px; height: 16px; fill: #fff; }
+
+/* S5 flow */
+#flow { position: absolute; inset: 0; }
+.chipbox { position: absolute; display: inline-flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; font-weight: 700; font-size: 15px; box-shadow: 0 10px 24px rgba(20,26,51,.08); }
+.chipbox svg { width: 40px; height: 24px; }
+
+/* S6 export */
+.s6-h { position: absolute; left: 0; right: 0; top: 150px; text-align: center; font-weight: 900; font-size: 40px; letter-spacing: .04em; }
+.tiles { position: absolute; left: 0; right: 0; top: 250px; display: flex; justify-content: center; gap: 16px; }
+.tile { width: 112px; height: 124px; border-radius: 16px; background: #fff; border: 1px solid var(--line); box-shadow: 0 12px 28px rgba(20,26,51,.08); display: grid; place-content: center; text-align: center; gap: 6px; }
+.tile b { font: 700 24px var(--f-num); color: var(--ink); }
+.tile b.c1 { color: var(--brand-deep); } .tile b.c2 { color: #c8693c; } .tile b.c3 { color: #d43f5e; } .tile b.c4 { color: #c4561c; } .tile b.c5 { color: #1f8a70; }
+.tile span { font-size: 13px; color: var(--muted); }
+#share { position: absolute; left: 50%; top: 432px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: var(--brand); color: #fff; padding: 14px 26px; border-radius: 999px; font-size: 19px; font-weight: 700; box-shadow: 0 14px 30px rgba(79,124,255,.35); white-space: nowrap; }
+#share svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; }
+#share span { font-weight: 400; opacity: .85; font-size: 16px; }
+#end { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; visibility: hidden; background: var(--stage); }
+#end .logo { width: 120px; height: 120px; }
+#end .brand-name { font-size: 76px; }
+#end .slogan { font-size: 28px; font-weight: 700; letter-spacing: .06em; }
+#end .slogan em { font-style: normal; color: var(--brand-deep); }
+#end .kinds { font-size: 18px; color: var(--muted); letter-spacing: .2em; }
+
+@media (max-width: 640px) { .chapters { display: none; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="viewport" id="vp">
+    <div id="stage" aria-label="绘境产品介绍动画">
+
+      <div id="corner"><svg viewBox="0 0 512 512" aria-hidden="true"><use href="#logo-sym"></use></svg>绘境</div>
+
+      <!-- S1 Logo -->
+      <section class="scene" id="s1">
+        <div class="center">
+          <svg class="logo" viewBox="0 0 512 512" aria-hidden="true">
+            <defs>
+              <linearGradient id="hj-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="0.5" stop-color="#4f7cff"/><stop offset="1" stop-color="#2f5bea"/></linearGradient>
+              <linearGradient id="hj-stroke" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#ffffff" stop-opacity="0.75"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+            </defs>
+            <rect id="logo-bg" width="512" height="512" rx="116" fill="url(#hj-bg)"/>
+            <rect id="logo-frame" x="112" y="112" width="288" height="288" rx="60" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="26" stroke-dasharray="1100"/>
+            <path id="logo-curve" d="M152 356 C 200 350 236 322 262 282 C 290 238 316 196 352 172" fill="none" stroke="url(#hj-stroke)" stroke-width="42" stroke-linecap="round" stroke-dasharray="320"/>
+            <circle id="logo-dot" cx="366" cy="160" r="34" fill="#ffffff"/>
+          </svg>
+          <div class="brand-name">绘境</div>
+          <div class="brand-tag">在浏览器里，用 AI 做设计</div>
+          <div class="brand-kinds"><span>海报</span><span>PPT</span><span>流程图</span></div>
+        </div>
+      </section>
+
+      <!-- S2 AI one-click poster -->
+      <section class="scene" id="s2">
+        <div class="abs" id="prompt-card">
+          <div class="eyebrow"><svg viewBox="0 0 24 24"><path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7z"/></svg>AI 一键生成海报</div>
+          <div class="p-input"><span id="typed"></span><span class="caret"></span></div>
+          <div class="opts"><span>风格：温暖复古</span><span>尺寸：竖版海报</span><span>配图：nano-banana</span></div>
+          <div class="gen-row">
+            <div id="gen-btn"><svg viewBox="0 0 24 24"><path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7z"/></svg>一键生成</div>
+            <div class="steps">
+              <span class="chip"><i></i>文案</span><span class="chip"><i></i>配色</span>
+              <span class="chip"><i></i>版式</span><span class="chip"><i></i>配图</span>
+            </div>
+          </div>
+        </div>
+        <div class="abs" id="artboard">
+          <div class="label">竖版海报 · 1080 × 1512 px</div>
+          <div class="frame"></div>
+          <div id="poster-a"></div>
+          <div id="skeleton"><b style="top:70px"></b><b style="top:100px;left:80px;right:80px"></b><b style="top:200px;height:120px;left:90px;right:90px;border-radius:12px"></b><b style="top:360px;left:100px;right:100px"></b></div>
+        </div>
+        <div class="caption">一句话描述，<em>整张海报</em>自动生成</div>
+      </section>
+
+      <!-- S3 Editor -->
+      <section class="scene" id="s3">
+        <div class="abs" id="editor">
+          <div class="e-top">
+            <svg viewBox="0 0 512 512" aria-hidden="true"><use href="#logo-sym"></use></svg>
+            <span class="doc">秋日限定 · 海报</span><span class="sp"></span>
+            <span class="btn">撤销</span><span class="btn">重做</span><span class="btn">分享</span><span class="btn pri">导出</span>
+          </div>
+          <div class="e-rail">
+            <div><span><b>T</b>文字</span></div><div><span><b>◯</b>形状</span></div><div><span><b>▦</b>模板</span></div><div><span><b>◫</b>素材</span></div><div class="on"><span><b>✦</b>AI</span></div>
+          </div>
+          <div class="e-canvas"><div id="poster-b" style="position:absolute;left:238px;top:45px"></div></div>
+          <div class="e-panel">
+            <h4 style="top:16px">图层</h4>
+            <div id="layer-hl"></div>
+            <div class="layer" style="top:44px">标题文字</div>
+            <div class="layer" style="top:76px">副标题</div>
+            <div class="layer" style="top:108px">咖啡杯</div>
+            <div class="layer" style="top:140px">价格标签</div>
+            <div class="layer" style="top:172px">背景渐变</div>
+            <h4 style="top:226px">花字样式</h4>
+            <div class="preset" style="left:16px;color:#3b1d0e">秋</div>
+            <div class="preset" id="preset2" style="left:88px;color:#fff7e8;text-shadow:0 2px 0 #c8693c,0 4px 0 #7a3a1a">秋</div>
+            <div class="preset" style="left:160px;color:#fff;-webkit-text-stroke:1.5px #2f5bea">秋</div>
+            <h4 style="top:330px">外观</h4>
+            <div class="prop" style="top:358px">透明度<span class="track" style="--v:100%"></span></div>
+            <div class="prop" style="top:390px">阴影<span class="track" style="--v:40%"></span></div>
+            <div class="prop" style="top:422px">圆角<span class="track" style="--v:20%"></span></div>
+          </div>
+        </div>
+        <div class="caption">拖拽吸附、图层、<em>花字</em>，细节随手调</div>
+      </section>
+
+      <!-- S4 PPT -->
+      <section class="scene" id="s4">
+        <div class="thumb" style="top:160px;background:linear-gradient(135deg,#1f2d6b,#2f5bea)"><span class="n">1</span></div>
+        <div class="thumb" style="top:250px"><span class="n">2</span><svg viewBox="0 0 128 72" width="128" height="72"><rect x="22" y="44" width="10" height="16" fill="#4f7cff"/><rect x="42" y="38" width="10" height="22" fill="#4f7cff"/><rect x="62" y="32" width="10" height="28" fill="#4f7cff"/><rect x="82" y="24" width="10" height="36" fill="#4f7cff"/><rect x="102" y="16" width="10" height="44" fill="#2f5bea"/></svg></div>
+        <div class="thumb" style="top:340px;background:#f7f9ff"><span class="n">3</span><svg viewBox="0 0 128 72" width="128" height="72"><rect x="16" y="14" width="50" height="7" rx="2" fill="#141a33"/><rect x="16" y="32" width="80" height="5" rx="2" fill="#aab3cc"/><rect x="16" y="44" width="70" height="5" rx="2" fill="#aab3cc"/><rect x="16" y="56" width="86" height="5" rx="2" fill="#aab3cc"/></svg></div>
+        <div id="thumb-hl"></div>
+        <div id="deck">
+          <div class="slide" id="sl1"><h2>季度复盘</h2><p>主题 · 母版 · 版式，一键套用</p><div class="bar1"></div></div>
+          <div class="slide" id="sl2"><h3 class="sl-h">月活跃用户（万）</h3><span class="sl-note">示例数据 · 原生图表</span>
+            <div class="chart">
+              <div class="b" style="height:84px"><span>3.2</span><em>7 月</em></div>
+              <div class="b" style="height:108px"><span>4.1</span><em>8 月</em></div>
+              <div class="b" style="height:132px"><span>5.0</span><em>9 月</em></div>
+              <div class="b" style="height:168px"><span>6.4</span><em>10 月</em></div>
+              <div class="b" style="height:212px"><span>8.1</span><em>11 月</em></div>
+            </div>
+          </div>
+          <div class="slide" id="sl3"><h3 class="sl-h">放映与导出</h3>
+            <ul><li>演讲者视图 · 备注</li><li>切换与动画效果</li><li>导出 PPTX，图表为原生图表</li></ul>
+          </div>
+        </div>
+        <div class="badge" id="pptx" style="left:960px;top:520px"><svg viewBox="0 0 24 24"><path d="M12 3v11.2l4-4 1.4 1.4L12 17l-5.4-5.4L8 10.2l4 4V3zM5 19h14v2H5z"/></svg>导出 PPTX</div>
+        <div class="caption">做 PPT：主题、图表、<em>动画与切换</em></div>
+      </section>
+
+      <!-- S5 Flowchart -->
+      <section class="scene" id="s5">
+        <svg id="flow" viewBox="0 0 1280 720" aria-hidden="true"></svg>
+        <div class="chipbox" id="pid" style="left:820px;top:96px">
+          <svg viewBox="0 0 40 24"><circle cx="10" cy="12" r="8" fill="none" stroke="#141a33" stroke-width="2"/><path d="M10 4h9" stroke="#141a33" stroke-width="2"/><path d="M24 6l14 12V6L24 18z" fill="none" stroke="#141a33" stroke-width="2" stroke-linejoin="round"/></svg>
+          46 个 P&amp;ID 符号
+        </div>
+        <div class="chipbox" id="smart" style="left:1010px;top:96px">智能连线 · 自动排版</div>
+        <div class="caption">流程图：<em>泳道</em>、连线、工艺符号都在</div>
+      </section>
+
+      <!-- S6 Export + end -->
+      <section class="scene" id="s6">
+        <div class="s6-h">一键导出，随时分享</div>
+        <div class="tiles">
+          <div class="tile"><b class="c1">PNG</b><span>1x – 3x</span></div>
+          <div class="tile"><b class="c2">JPG</b><span>1x – 3x</span></div>
+          <div class="tile"><b class="c1">WEBP</b><span>体积更小</span></div>
+          <div class="tile"><b class="c3">PDF</b><span>多页合一</span></div>
+          <div class="tile"><b class="c4">PPTX</b><span>原生图表</span></div>
+          <div class="tile"><b class="c4">draw.io</b><span>流程图</span></div>
+          <div class="tile"><b class="c5">JSON</b><span>可再导入</span></div>
+        </div>
+        <div id="share"><svg viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg>分享链接<span>只读预览 · 复制为自己的作品</span></div>
+        <div id="end">
+          <svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><use href="#logo-sym"></use></svg>
+          <div class="brand-name">绘境</div>
+          <div class="slogan">在浏览器里，用 <em>AI</em> 做设计</div>
+          <div class="kinds">海报 · PPT · 流程图</div>
+        </div>
+      </section>
+
+      <svg id="cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l15 11-6.5 1.2L16 21l-3 1.4-3.4-6.8L4 20z" fill="#141a33" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      <div id="ripple"></div>
+
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <symbol id="logo-sym" viewBox="0 0 512 512">
+          <rect width="512" height="512" rx="116" fill="url(#hj-bg)"/>
+          <rect x="112" y="112" width="288" height="288" rx="60" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="26"/>
+          <path d="M152 356 C 200 350 236 322 262 282 C 290 238 316 196 352 172" fill="none" stroke="#fff" stroke-width="42" stroke-linecap="round"/>
+          <circle cx="366" cy="160" r="34" fill="#ffffff"/>
+        </symbol>
+      </svg>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button id="play" aria-label="暂停"><svg viewBox="0 0 24 24" id="ico"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+    <button id="replay" aria-label="从头播放"><svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg></button>
+    <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="播放进度">
+    <span class="time" id="time">00:00 / 00:30</span>
+  </div>
+  <div class="chapters" id="chapters"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const DUR = 30;
+
+  // ---------- build shared poster ----------
+  const poster = id => `
+    <div class="poster" id="${id}">
+      <div class="p-bg"></div><div class="p-sun"></div>
+      <div class="p-kicker">AUTUMN · 2026</div>
+      <div class="p-title">秋日限定<div class="sel-ring"><i></i><i></i><i></i><i></i></div></div>
+      <div class="p-sub">焦糖拿铁 · 新品上市</div>
+      <div class="p-cup"><div class="cup-saucer"></div><div class="cup-handle"></div><div class="cup-body"></div><div class="cup-rim"></div>
+        <div class="steam" style="left:34px"></div><div class="steam" style="left:52px;top:-34px"></div><div class="steam" style="left:70px"></div></div>
+      <div class="p-price">¥18<small>起</small></div>
+      <div class="p-foot">11.20 — 12.31 · 全部门店</div>
+      ${id === 'pb' ? '<div id="guide"><span>水平居中</span></div>' : ''}
+    </div>`;
+  $('#poster-a').innerHTML = poster('pa');
+  $('#poster-b').innerHTML = poster('pb');
+
+  // ---------- build flowchart ----------
+  const NS = 'http://www.w3.org/2000/svg';
+  const flow = $('#flow');
+  const el = (tag, attrs, parent = flow) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; };
+  const lanes = el('g', { id: 'lanes' });
+  [['用户', 170], ['系统', 350]].forEach(([name, y], i) => {
+    const g = el('g', { class: 'lane' }, lanes);
+    el('rect', { x: 150, y, width: 980, height: 180, fill: i ? '#ffffff' : '#f9fbff', stroke: '#dfe4f0', 'stroke-width': 1.5 }, g);
+    el('rect', { x: 150, y, width: 52, height: 180, fill: '#e6edff', stroke: '#dfe4f0', 'stroke-width': 1.5 }, g);
+    const t = el('text', { x: 176, y: y + 90, 'text-anchor': 'middle', 'dominant-baseline': 'middle', fill: '#2f5bea', 'font-size': 17, 'font-weight': 700, 'writing-mode': 'tb', 'letter-spacing': 6 }, g);
+    t.textContent = name;
+  });
+  const nodes = {
+    A: { x: 300, y: 260, w: 150, h: 52, kind: 'pill', text: '提交订单' },
+    B: { x: 520, y: 440, w: 150, h: 56, kind: 'rect', text: '校验库存' },
+    C: { x: 740, y: 440, w: 144, h: 92, kind: 'dia', text: '库存充足？' },
+    D: { x: 960, y: 440, w: 150, h: 56, kind: 'rect', text: '生成发货单' },
+    E: { x: 740, y: 260, w: 150, h: 56, kind: 'rect', text: '通知用户补货' },
+    F: { x: 960, y: 260, w: 150, h: 52, kind: 'pill', text: '发货完成' },
+  };
+  for (const [k, n] of Object.entries(nodes)) {
+    const g = el('g', { id: 'n' + k });
+    const style = { fill: n.kind === 'pill' ? '#4f7cff' : '#ffffff', stroke: '#4f7cff', 'stroke-width': 2 };
+    if (n.kind === 'dia') el('polygon', { points: `${n.x},${n.y - n.h / 2} ${n.x + n.w / 2},${n.y} ${n.x},${n.y + n.h / 2} ${n.x - n.w / 2},${n.y}`, ...style, fill: '#fff8e8', stroke: '#e0a030' }, g);
+    else el('rect', { x: n.x - n.w / 2, y: n.y - n.h / 2, width: n.w, height: n.h, rx: n.kind === 'pill' ? n.h / 2 : 10, ...style }, g);
+    const t = el('text', { x: n.x, y: n.y + 1, 'text-anchor': 'middle', 'dominant-baseline': 'middle', 'font-size': 17, 'font-weight': 700, fill: n.kind === 'pill' ? '#fff' : '#141a33' }, g);
+    t.textContent = n.text;
+  }
+  const edges = {
+    AB: [[300, 286], [300, 440], [442, 440]],
+    BC: [[595, 440], [664, 440]],
+    CD: [[812, 440], [882, 440]],
+    CE: [[740, 394], [740, 291]],
+    DF: [[960, 412], [960, 289]],
+  };
+  for (const [k, pts] of Object.entries(edges)) {
+    const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
+    const path = el('path', { id: 'e' + k, d, fill: 'none', stroke: '#5b6480', 'stroke-width': 2.2, 'stroke-linejoin': 'round' });
+    const len = path.getTotalLength(); path.setAttribute('stroke-dasharray', len); path.setAttribute('stroke-dashoffset', len); path.dataset.len = len;
+    const [p1, p2] = [pts[pts.length - 2], pts[pts.length - 1]];
+    const a = Math.atan2(p2[1] - p1[1], p2[0] - p1[0]);
+    const tip = (r, da) => [p2[0] - r * Math.cos(a + da), p2[1] - r * Math.sin(a + da)].join(',');
+    el('polygon', { id: 'h' + k, points: `${p2.join(',')} ${tip(11, .45)} ${tip(11, -.45)}`, fill: '#5b6480' });
+  }
+  const lbl = (id, x, y, s) => { const t = el('text', { id, x, y, 'font-size': 15, 'font-weight': 700, fill: '#2f5bea' }); t.textContent = s; };
+  lbl('lYes', 836, 428, '是'); lbl('lNo', 752, 350, '否');
+
+  // ---------- scale stage ----------
+  const vp = $('#vp'), stage = $('#stage');
+  const fit = () => stage.style.setProperty('--s', vp.clientWidth / 1280);
+  new ResizeObserver(fit).observe(vp); fit();
+
+  // ---------- timeline ----------
+  gsap.set('.scene, #corner, #cursor, #ripple', { autoAlpha: 0 });
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.out' } });
+  const cur = $('#cursor');
+  const moveCursor = (t, x, y, d = .5) => tl.to(cur, { x, y, duration: d, ease: 'power2.inOut' }, t);
+  const click = (t, x, y) => {
+    tl.set('#ripple', { x, y, scale: .3, autoAlpha: 1 }, t)
+      .to('#ripple', { scale: 1.4, autoAlpha: 0, duration: .45, ease: 'power1.out' }, t)
+      .to(cur, { scale: .82, duration: .08, yoyo: true, repeat: 1, ease: 'none' }, t);
+  };
+  const scene = (id, t0, t1) => { tl.set(id, { autoAlpha: 1 }, t0); if (t1 != null) tl.to(id, { autoAlpha: 0, duration: .4, ease: 'power1.in' }, t1); };
+
+  // S1 0–4
+  scene('#s1', 0, 3.6);
+  tl.from('#logo-bg', { scale: 0, svgOrigin: '256 256', duration: .7, ease: 'back.out(1.6)' }, .2)
+    .fromTo('#logo-frame', { strokeDashoffset: 1100 }, { strokeDashoffset: 0, duration: .9, ease: 'power2.inOut' }, .5)
+    .fromTo('#logo-curve', { strokeDashoffset: 320 }, { strokeDashoffset: 0, duration: .6, ease: 'power2.inOut' }, .95)
+    .from('#logo-dot', { scale: 0, svgOrigin: '366 160', duration: .45, ease: 'back.out(3)' }, 1.45)
+    .from('#s1 .brand-name', { y: 30, autoAlpha: 0, duration: .6 }, 1.6)
+    .from('#s1 .brand-tag', { y: 20, autoAlpha: 0, duration: .6 }, 2.0)
+    .from('#s1 .brand-kinds span', { y: 14, autoAlpha: 0, duration: .45, stagger: .12 }, 2.3)
+    .to('#s1 .center', { scale: .94, duration: .5, ease: 'power1.in' }, 3.6);
+  tl.to('#corner', { autoAlpha: 1, duration: .4 }, 4.0);
+
+  // S2 4–10.4
+  scene('#s2', 4.0, 10.0);
+  tl.from('#prompt-card', { x: -60, autoAlpha: 0, duration: .6 }, 4.0)
+    .from('#artboard', { x: 60, autoAlpha: 0, duration: .6 }, 4.15)
+    .from('#s2 .caption', { y: 16, autoAlpha: 0, duration: .5 }, 4.4);
+  const text = '秋日咖啡新品上市，焦糖拿铁，温暖复古风', typed = $('#typed'), tp = { n: 0 };
+  tl.to(tp, { n: text.length, duration: 1.4, ease: 'none', onUpdate: () => typed.textContent = text.slice(0, Math.round(tp.n)) }, 4.7);
+  tl.set(cur, { x: 470, y: 640, scale: 1 }, 5.7).to(cur, { autoAlpha: 1, duration: .2 }, 5.7);
+  // button centre measured from layout so the click lands on it
+  const bc = (() => { const b = $('#gen-btn'), c = $('#prompt-card'); return [c.offsetLeft + b.offsetLeft + b.offsetWidth / 2, c.offsetTop + b.offsetTop + b.offsetHeight / 2]; })();
+  moveCursor(5.8, bc[0], bc[1], .6); click(6.45, bc[0], bc[1]);
+  tl.to('#gen-btn', { scale: .95, duration: .08, yoyo: true, repeat: 1, ease: 'none' }, 6.45)
+    .to(cur, { autoAlpha: 0, duration: .3 }, 7.0)
+    .to('#skeleton', { autoAlpha: 1, duration: .2 }, 6.6)
+    .from('#s2 .chip', { scale: .6, autoAlpha: 0, duration: .35, stagger: .3, ease: 'back.out(2)' }, 6.8)
+    .to('#skeleton', { autoAlpha: 0, duration: .3 }, 7.35)
+    .from('#pa .p-bg', { autoAlpha: 0, scale: 1.08, duration: .6 }, 7.35)
+    .from('#pa .p-sun', { scale: 0, duration: .7, ease: 'back.out(1.4)' }, 7.5)
+    .from('#pa .p-kicker', { y: -10, autoAlpha: 0, duration: .4 }, 7.65)
+    .from('#pa .p-title', { y: 24, autoAlpha: 0, duration: .55 }, 7.75)
+    .from('#pa .p-sub', { y: 14, autoAlpha: 0, duration: .45 }, 7.95)
+    .from('#pa .p-cup', { y: 50, autoAlpha: 0, duration: .6, ease: 'back.out(1.5)' }, 8.05)
+    .from('#pa .p-price', { scale: 0, rotation: -60, duration: .5, ease: 'back.out(2)' }, 8.35)
+    .from('#pa .p-foot', { autoAlpha: 0, duration: .4 }, 8.5)
+    .to('#pa .steam', { y: -6, autoAlpha: .3, duration: .8, stagger: .15, yoyo: true, repeat: 1, ease: 'sine.inOut' }, 8.6);
+
+  // S3 10.3–16
+  scene('#s3', 10.3, 15.7);
+  tl.from('#editor', { y: 40, scale: .97, autoAlpha: 0, duration: .6 }, 10.3)
+    .from('#s3 .caption', { y: 16, autoAlpha: 0, duration: .5 }, 10.6);
+  // poster-b at stage: editor(100,56) + canvas(64,46) + offset(238,45) = (402,147); title center = +150, +122
+  tl.set(cur, { x: 780, y: 600, scale: 1 }, 10.8).to(cur, { autoAlpha: 1, duration: .2 }, 10.8);
+  moveCursor(10.85, 556, 272, .6); click(11.45, 556, 272);
+  tl.to('#pb .sel-ring, #layer-hl', { autoAlpha: 1, duration: .1 }, 11.5);
+  moveCursor(11.75, 618, 284, .5); tl.to('#pb .p-title', { x: 62, y: 12, duration: .5, ease: 'power2.inOut' }, 11.75);
+  moveCursor(12.3, 566, 272, .4); tl.to('#pb .p-title', { x: 10, y: 0, duration: .4, ease: 'power2.inOut' }, 12.3);
+  tl.to('#guide', { autoAlpha: 1, duration: .08 }, 12.65)
+    .to('#pb .p-title', { x: 0, duration: .08, ease: 'none' }, 12.7)
+    .to(cur, { x: 556, duration: .08, ease: 'none' }, 12.7)
+    .to('#guide', { autoAlpha: 0, duration: .25 }, 13.35);
+  // preset 2 at stage: editor x100 + 1080-240 + 88 + 32 = 1060; y 56 + 46 + 254 + 25 = 381
+  moveCursor(13.3, 1060, 381, .6); click(13.95, 1060, 381);
+  tl.to('#preset2', { scale: .92, duration: .08, yoyo: true, repeat: 1, ease: 'none' }, 13.95)
+    .to('#pb .p-title', { color: '#fff7e8', textShadow: '0 3px 0 rgba(200,105,60,1), 0 6px 0 rgba(122,58,26,1)', duration: .45, ease: 'power2.out' }, 14.05)
+    .fromTo('#pb .p-title', { scale: 1 }, { scale: 1.08, duration: .2, yoyo: true, repeat: 1, ease: 'power1.inOut' }, 14.05)
+    .to(cur, { autoAlpha: 0, duration: .3 }, 15.0);
+
+  // S4 16–21
+  scene('#s4', 16.0, 20.9);
+  gsap.set('#sl2', { xPercent: 100 }); gsap.set('#sl3', { autoAlpha: 0 });
+  tl.from('#deck', { y: 30, autoAlpha: 0, duration: .6 }, 16.0)
+    .from('#s4 .thumb, #thumb-hl', { x: -30, autoAlpha: 0, duration: .5, stagger: .06 }, 16.1)
+    .from('#sl1 h2', { y: 24, autoAlpha: 0, duration: .6 }, 16.4)
+    .from('#sl1 p', { y: 16, autoAlpha: 0, duration: .5 }, 16.6)
+    .from('#sl1 .bar1', { scaleX: 0, transformOrigin: 'left', duration: .6 }, 16.7)
+    .from('#s4 .caption', { y: 16, autoAlpha: 0, duration: .5 }, 16.4)
+    .to('#sl1', { xPercent: -100, duration: .65, ease: 'power3.inOut' }, 17.6)
+    .to('#sl2', { xPercent: 0, duration: .65, ease: 'power3.inOut' }, 17.6)
+    .to('#thumb-hl', { y: 90, duration: .4, ease: 'power2.inOut' }, 17.6)
+    .from('#sl2 .b', { scaleY: 0, transformOrigin: 'bottom', duration: .6, stagger: .1, ease: 'power2.out' }, 18.15)
+    .from('#sl2 .b span', { autoAlpha: 0, duration: .3, stagger: .1 }, 18.5)
+    .fromTo('#sl3', { autoAlpha: 0, scale: 1.06 }, { autoAlpha: 1, scale: 1, duration: .55, ease: 'power2.out', immediateRender: false }, 19.5)
+    .to('#thumb-hl', { y: 180, duration: .4, ease: 'power2.inOut' }, 19.5)
+    .from('#sl3 li', { x: -30, autoAlpha: 0, duration: .4, stagger: .14 }, 19.85)
+    .from('#pptx', { y: 16, autoAlpha: 0, duration: .45, ease: 'back.out(2)' }, 20.2);
+
+  // S5 21.2–26
+  scene('#s5', 21.2, 25.8);
+  tl.from('#lanes .lane', { scaleX: 0, transformOrigin: '150px 0px', duration: .6, stagger: .12 }, 21.2)
+    .from('#s5 .caption', { y: 16, autoAlpha: 0, duration: .5 }, 21.4);
+  const pop = (id, t) => tl.from(id, { scale: .4, autoAlpha: 0, transformOrigin: '50% 50%', duration: .4, ease: 'back.out(2)' }, t);
+  const draw = (k, t, d = .35) => tl.to('#e' + k, { strokeDashoffset: 0, duration: d, ease: 'power1.inOut' }, t).from('#h' + k, { autoAlpha: 0, duration: .1 }, t + d - .05);
+  pop('#nA', 21.75); draw('AB', 22.05, .45); pop('#nB', 22.4);
+  draw('BC', 22.7); pop('#nC', 22.95);
+  draw('CD', 23.25); tl.from('#lYes', { autoAlpha: 0, duration: .2 }, 23.3); pop('#nD', 23.5);
+  draw('CE', 23.4); tl.from('#lNo', { autoAlpha: 0, duration: .2 }, 23.45); pop('#nE', 23.65);
+  draw('DF', 23.85); pop('#nF', 24.1);
+  tl.from('#pid', { y: -14, autoAlpha: 0, duration: .45, ease: 'back.out(2)' }, 24.4)
+    .from('#smart', { y: -14, autoAlpha: 0, duration: .45, ease: 'back.out(2)' }, 24.6);
+
+  // S6 26–30
+  scene('#s6', 26.0, null);
+  tl.to('#corner', { autoAlpha: 0, duration: .3 }, 27.9)
+    .from('#s6 .s6-h', { y: 20, autoAlpha: 0, duration: .5 }, 26.0)
+    .from('#s6 .tile', { y: 40, autoAlpha: 0, duration: .45, stagger: .08, ease: 'back.out(1.6)' }, 26.2)
+    .from('#share', { y: 20, autoAlpha: 0, duration: .5, ease: 'back.out(1.8)' }, 26.95)
+    .to('#end', { autoAlpha: 1, duration: .45, ease: 'power1.out' }, 27.9)
+    .from('#end .logo', { scale: .3, rotation: -20, duration: .7, ease: 'back.out(1.7)' }, 27.95)
+    .from('#end .brand-name', { y: 24, autoAlpha: 0, duration: .55 }, 28.25)
+    .from('#end .slogan', { y: 18, autoAlpha: 0, duration: .55 }, 28.5)
+    .from('#end .kinds', { autoAlpha: 0, duration: .5 }, 28.8)
+    .set({}, {}, DUR);
+
+  // ---------- player ----------
+  const chapters = [['开场', 0], ['AI 生成', 4], ['精细编辑', 10.3], ['PPT', 16], ['流程图', 21.2], ['导出分享', 26]];
+  const chBox = $('#chapters');
+  chapters.forEach(([name, t]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => { tl.seek(t); play(); }; chBox.appendChild(b); });
+  const chBtns = [...chBox.children];
+  const fmt = s => '00:' + String(Math.min(DUR, Math.floor(s))).padStart(2, '0');
+  const scrub = $('#scrub'), time = $('#time'), btn = $('#play'), ico = $('#ico');
+  let dragging = false;
+  const sync = () => {
+    const t = tl.time();
+    if (!dragging) scrub.value = Math.round(tl.progress() * 1000);
+    time.textContent = fmt(t) + ' / ' + fmt(DUR);
+    let idx = 0; chapters.forEach(([, s], i) => { if (t >= s) idx = i; });
+    chBtns.forEach((b, i) => b.classList.toggle('on', i === idx));
+  };
+  const setIcon = playing => {
+    ico.innerHTML = playing ? '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>' : '<path d="M7 4l13 8-13 8z"/>';
+    btn.setAttribute('aria-label', playing ? '暂停' : '播放');
+  };
+  const play = () => { if (tl.progress() >= 1) tl.seek(0); tl.play(); setIcon(true); };
+  const pause = () => { tl.pause(); setIcon(false); };
+  tl.eventCallback('onUpdate', sync);
+  tl.eventCallback('onComplete', () => setIcon(false));
+  btn.onclick = () => tl.paused() || tl.progress() >= 1 ? play() : pause();
+  $('#replay').onclick = () => { tl.seek(0); play(); };
+  scrub.addEventListener('input', () => { dragging = true; tl.pause().progress(scrub.value / 1000); setIcon(false); sync(); });
+  scrub.addEventListener('change', () => { dragging = false; });
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON') { e.preventDefault(); btn.click(); }
+  });
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const start = () => {
+    if (reduced) { tl.seek(29.5); pause(); sync(); }
+    else { tl.seek(0); play(); }
+  };
+  (document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]) : Promise.resolve()).then(start);
+  sync();
+})();
+</script>
+</body>
+</html>
