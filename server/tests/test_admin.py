@@ -18,7 +18,7 @@ class AdminTests(unittest.TestCase):
         db.init_db()
         admin.init_db()
         with db.conn() as c:
-            c.execute("INSERT INTO admin_users VALUES (?,?,?,?)", ("test-admin", "test-admin", auth.hash_password("FixtureOnly123"), time.time()))
+            c.execute("INSERT INTO admin_users (id,account,password_hash,created_at,is_superuser) VALUES (?,?,?,?,1)", ("test-admin", "test-admin", auth.hash_password("FixtureOnly123"), time.time()))
         self.user = db.create_user("email", "fixture@example.invalid", auth.hash_password("FixtureOnly123"), "测试创作者")
         self.other = db.create_user("email", "other@example.invalid", auth.hash_password("FixtureOnly123"), "另一用户")
         self.doc = {"version": 1, "type": "ppt", "pages": [

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from . import auth, db
+from . import admin_access as access
 
 router = APIRouter(prefix="/api/admin", tags=["管理后台"])
 SCHEMA = """
@@ -37,6 +38,7 @@ def init_db():
     """仅增建管理表，不改动现有用户及作品结构，兼容 SQLite 和 PostgreSQL。"""
     with db.conn() as c:
         c.executescript(SCHEMA)
+        access.init_schema(c)
         c.execute("DELETE FROM admin_sessions WHERE expires_at < ?", (time.time(),))
 
 
@@ -44,18 +46,8 @@ def digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def current_admin(authorization: str | None = Header(default=None)) -> dict:
-    """管理会话独立存储，普通用户令牌不能调用任何管理接口。"""
-    token = authorization[7:] if authorization and authorization.startswith("Bearer ") else ""
-    with db.conn() as c:
-        row = c.execute(
-            "SELECT a.id, a.account FROM admin_users a JOIN admin_sessions s ON s.admin_id=a.id "
-            "WHERE s.token_hash=? AND s.expires_at>?", (digest(token), time.time()),
-        ).fetchone()
-    if not row:
-        raise HTTPException(401, "请先登录管理后台")
-    return dict(row)
-
+# 会话状态与角色权限由同一入口逐次验证。
+current_admin = access.current_admin
 
 Admin = Depends(current_admin)
 
@@ -88,20 +80,21 @@ def login(body: LoginIn, request: Request):
         auth.check_locked(key)
     with db.conn() as c:
         row = c.execute("SELECT * FROM admin_users WHERE account=?", (body.account,)).fetchone()
-        if not row or not auth.verify_password(body.password, row["password_hash"]):
+        if not row or row["status"] != "active" or not auth.verify_password(body.password, row["password_hash"]):
             for key in keys:
                 auth.record_failure(key)
             raise HTTPException(401, "管理员账号或密码错误")
+        info = access.describe(c, row)
         token = secrets.token_urlsafe(32)
         c.execute("INSERT INTO admin_sessions VALUES (?,?,?)", (digest(token), row["id"], time.time() + 8 * 3600))
     for key in keys:
         auth.clear_failures(key)
-    return {"token": token, "admin": {"id": row["id"], "account": row["account"]}}
+    return {"token": token, "admin": access.profile(info)}
 
 
 @router.get("/auth/me")
 def me(admin: dict = Admin):
-    return admin
+    return access.profile(admin)
 
 
 @router.post("/auth/logout")
@@ -112,7 +105,7 @@ def logout(authorization: str = Header(), admin: dict = Admin):
 
 
 @router.get("/users")
-def users(keyword: str = "", page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), admin: dict = Admin):
+def users(keyword: str = "", page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), admin: dict = access.require_permission('users:read')):
     pattern = "%" + keyword.lower() + "%"
     where = "LOWER(u.nickname) LIKE ? OR LOWER(u.id) LIKE ?"
     with db.conn() as c:
@@ -128,7 +121,7 @@ def users(keyword: str = "", page: int = Query(1, ge=1), page_size: int = Query(
 
 
 @router.get("/dashboard")
-def dashboard(admin: dict = Admin):
+def dashboard(admin: dict = access.require_permission('dashboard:read')):
     with db.conn() as c:
         counts = {key: c.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
                   for key, table in (("users", "users"), ("works", "posters"), ("templates", "templates"), ("assets", "assets"))}
@@ -137,7 +130,7 @@ def dashboard(admin: dict = Admin):
 
 @router.get("/templates")
 def templates(keyword: str = "", user_id: str = "", page: int = Query(1, ge=1),
-              page_size: int = Query(20, ge=1, le=100), admin: dict = Admin):
+              page_size: int = Query(20, ge=1, le=100), admin: dict = access.require_permission('templates:read')):
     clauses, params = ["LOWER(t.title) LIKE ?"], ["%" + keyword.lower() + "%"]
     if user_id:
         clauses.append("t.user_id=?")
@@ -152,7 +145,7 @@ def templates(keyword: str = "", user_id: str = "", page: int = Query(1, ge=1),
 
 
 @router.get("/templates/{tid}")
-def template(tid: str, admin: dict = Admin):
+def template(tid: str, admin: dict = access.require_permission('templates:read')):
     with db.conn() as c:
         row = c.execute("SELECT * FROM templates WHERE id=?", (tid,)).fetchone()
         if not row:
@@ -165,7 +158,7 @@ def template(tid: str, admin: dict = Admin):
 
 @router.get("/assets")
 def assets(user_id: str = "", ai: bool | None = None, page: int = Query(1, ge=1),
-           page_size: int = Query(20, ge=1, le=100), admin: dict = Admin):
+           page_size: int = Query(20, ge=1, le=100), admin: dict = access.require_permission('assets:read')):
     clauses, params = ["1=1"], []
     if user_id:
         clauses.append("a.user_id=?")
@@ -183,14 +176,14 @@ def assets(user_id: str = "", ai: bool | None = None, page: int = Query(1, ge=1)
 
 
 @router.get("/folders")
-def folders(user_id: str, admin: dict = Admin):
+def folders(user_id: str, admin: dict = access.require_permission('works:read', 'works:create', 'works:update')):
     with db.conn() as c:
         return [dict(r) for r in c.execute("SELECT id,name FROM folders WHERE user_id=? AND kind='poster' ORDER BY name", (user_id,))]
 
 
 @router.get("/posters")
 def posters(user_id: str = "", keyword: str = "", doc_type: Literal["", "poster", "ppt", "flowchart"] = "",
-            page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), admin: dict = Admin):
+            page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), admin: dict = access.require_permission('works:read')):
     clauses, params = ["LOWER(p.title) LIKE ?"], ["%" + keyword.lower() + "%"]
     if user_id:
         clauses.append("p.user_id=?")
@@ -211,7 +204,7 @@ def posters(user_id: str = "", keyword: str = "", doc_type: Literal["", "poster"
 
 
 @router.get("/posters/{pid}")
-def poster(pid: str, admin: dict = Admin):
+def poster(pid: str, admin: dict = access.require_permission('works:read')):
     with db.conn() as c:
         row = c.execute("SELECT * FROM posters WHERE id=?", (pid,)).fetchone()
         if not row:
@@ -230,7 +223,7 @@ class CreateIn(BaseModel):
 
 
 @router.post("/posters", status_code=201)
-def create_poster(body: CreateIn, admin: dict = Admin):
+def create_poster(body: CreateIn, admin: dict = access.require_permission('works:create')):
     """只为指定用户新建空白作品，不复制或覆盖任何既有设计。"""
     title = body.title.strip()
     if not title:
@@ -263,7 +256,7 @@ class MetadataIn(BaseModel):
 
 
 @router.patch("/posters/{pid}")
-def update_metadata(pid: str, body: MetadataIn, admin: dict = Admin):
+def update_metadata(pid: str, body: MetadataIn, admin: dict = access.require_permission('works:update')):
     title = body.title.strip()
     if not title:
         raise HTTPException(422, "作品名称不能为空")
@@ -286,7 +279,7 @@ class DeleteIn(BaseModel):
 
 
 @router.delete("/posters/{pid}")
-def delete_poster(pid: str, body: DeleteIn, admin: dict = Admin):
+def delete_poster(pid: str, body: DeleteIn, admin: dict = access.require_permission('works:delete')):
     """将原记录完整移入回收站；素材不删除，分享撤销，恢复时不自动重新公开。"""
     if len(body.reason.strip()) < 2:
         raise HTTPException(422, "请填写至少两个字的删除原因")
@@ -305,7 +298,7 @@ def delete_poster(pid: str, body: DeleteIn, admin: dict = Admin):
 
 
 @router.get("/trash")
-def trash(user_id: str = "", page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), admin: dict = Admin):
+def trash(user_id: str = "", page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), admin: dict = access.require_permission('works:read')):
     where, params = ("WHERE t.user_id=?", [user_id]) if user_id else ("", [])
     with db.conn() as c:
         total = c.execute(f"SELECT COUNT(*) FROM admin_deleted_posters t {where}", params).fetchone()[0]
@@ -316,7 +309,7 @@ def trash(user_id: str = "", page: int = Query(1, ge=1), page_size: int = Query(
 
 
 @router.post("/trash/{pid}/restore")
-def restore(pid: str, admin: dict = Admin):
+def restore(pid: str, admin: dict = access.require_permission('works:restore')):
     with db.conn() as c:
         row = c.execute("SELECT snapshot FROM admin_deleted_posters WHERE id=?", (pid,)).fetchone()
         if not row:
@@ -351,7 +344,7 @@ def bootstrap():
     with db.conn() as c:
         if c.execute("SELECT id FROM admin_users WHERE account=?", (account,)).fetchone():
             raise SystemExit("管理员已存在，不覆盖现有账号")
-        c.execute("INSERT INTO admin_users VALUES (?,?,?,?)", (uuid.uuid4().hex, account, auth.hash_password(password), time.time()))
+        c.execute("INSERT INTO admin_users (id,account,password_hash,created_at,is_superuser,status,nickname) VALUES (?,?,?,?,1,'active',?)", (uuid.uuid4().hex, account, auth.hash_password(password), time.time(), account))
     print("管理员创建成功")
 
 

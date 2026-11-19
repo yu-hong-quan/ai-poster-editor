@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from . import admin, auth, config, db, grsai, nicknames, prompts
 from .frontend import mount_frontends
+from .admin_system import router as admin_system_router
 
 User = Depends(auth.current_user)  # 需要登录的接口统一使用
 AiUser = Depends(auth.ai_user)  # AI 接口：需要登录且 AI 已开放（或内测账号）
@@ -30,6 +31,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="绘境 Huijing API", lifespan=lifespan)
 app.include_router(admin.router)
+app.include_router(admin_system_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.CORS_ORIGINS,

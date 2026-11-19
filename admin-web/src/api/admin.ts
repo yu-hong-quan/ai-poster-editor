@@ -1,5 +1,5 @@
 import { adminRequest } from './request'
-import type { Overview, PageResult } from '../types'
+import type { AdminProfile, Overview, PageResult } from '../types'
 
 export interface ManagedUser {
   id: string; nickname: string; phone: string | null; email: string | null
@@ -16,7 +16,8 @@ export interface Folder { id: string; name: string }
 
 /** 所有写入仅接收显式元信息字段，禁止传递或修改用户设计正文。 */
 export const adminApi = {
-  login: (account: string, password: string) => adminRequest<{ token: string; admin: { id: string; account: string } }>('/auth/login', { method: 'POST', body: JSON.stringify({ account, password }) }),
+  login: (account: string, password: string) => adminRequest<{ token: string; admin: AdminProfile }>('/auth/login', { method: 'POST', body: JSON.stringify({ account, password }) }),
+  me: () => adminRequest<AdminProfile>('/auth/me'),
   logout: () => adminRequest('/auth/logout', { method: 'POST' }),
   overview: () => adminRequest<Overview>('/dashboard'),
   users: (query: URLSearchParams) => adminRequest<PageResult<ManagedUser>>(`/users?${query}`),

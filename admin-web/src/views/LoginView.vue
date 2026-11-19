@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ArrowRight, CircleCheck, Lock, User, View } from '@element-plus/icons-vue'
+import { ArrowRight, CircleCheck, Lock, User } from '@element-plus/icons-vue'
 import { adminApi } from '../api/admin'
 import { session } from '../stores/session'
 import LoginBrandScene from '../components/LoginBrandScene.vue'
+import ThemeSwitch from '../components/ThemeSwitch.vue'
 const account = ref('')
 const password = ref('')
 const loading = ref(false)
@@ -21,7 +22,6 @@ async function login() {
     const result = await adminApi.login(account.value.trim(), password.value)
     session.token = result.token
     session.admin = result.admin
-    session.demo = false
   } catch (e) { error.value = e instanceof Error ? e.message : '登录失败' }
   finally { loading.value = false; password.value = '' }
 }
@@ -34,12 +34,13 @@ async function login() {
       <div class="login-brand-content">
         <div class="login-headline"><div class="login-brand-title">让每一份创作，<br />都被妥善管理。</div><p>连接创作者与作品，让设计管理井然有序。</p></div>
         <LoginBrandScene />
-        <ul class="login-features"><li><el-icon><CircleCheck /></el-icon>用户作品管理</li><li><el-icon><CircleCheck /></el-icon>真实效果预览</li><li><el-icon><CircleCheck /></el-icon>原始设计保护</li></ul>
+        <ul class="login-features"><li><el-icon><CircleCheck /></el-icon>用户作品管理</li><li><el-icon><CircleCheck /></el-icon>设计效果预览</li><li><el-icon><CircleCheck /></el-icon>原始设计保护</li></ul>
       </div>
       <div class="login-brand-footer">© {{ year }} 绘境 Huijing<span>为灵感而生，为创作护航。</span></div>
     </aside>
 
     <main class="login-form-side">
+      <div class="login-theme"><ThemeSwitch /></div>
       <div class="login-form-card">
         <div class="login-mobile-brand"><img :src="brandIcon" alt="" width="36" height="36" /><strong>绘境</strong><span>管理后台</span></div>
         <div class="login-entry-label"><span></span>绘境运营工作台</div>
@@ -53,9 +54,6 @@ async function login() {
           <el-button class="login-submit" type="primary" native-type="submit" :loading="loading">{{ loading ? '正在登录' : '登录管理后台' }}<el-icon v-if="!loading"><ArrowRight /></el-icon></el-button>
           <p class="login-session-note"><el-icon><Lock /></el-icon>独立管理身份，守护用户创作</p>
         </form>
-        <div class="login-divider"><span>先了解工作台</span></div>
-        <el-button class="login-demo" :disabled="loading" @click="session.demo = true"><el-icon><View /></el-icon>查看后台演示</el-button>
-        <p class="login-demo-note">演示环境使用示例数据，可直接体验</p>
       </div>
       <div class="login-form-footer">海报 / 演示文稿 / 流程图<span>统一管理，从容有序</span></div>
     </main>
@@ -64,7 +62,7 @@ async function login() {
 
 <style scoped>
 /* 沿用平台登录页的深蓝品牌分区；样式限定在登录页，避免影响后台布局。 */
-.admin-login { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(420px, 1fr); min-height: 100vh; min-height: 100dvh; background: #fbfcff; }
+.admin-login { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(420px, 1fr); min-height: 100vh; min-height: 100dvh; background: var(--page-bg); }
 .login-brand-side { position: relative; overflow: hidden; display: flex; flex-direction: column; padding: 36px clamp(28px, 4vw, 64px) 28px; color: #fff; background: radial-gradient(ellipse at 95% 10%, #486be56b, transparent 50%), radial-gradient(ellipse at 0% 100%, #22d3ee28, transparent 55%), linear-gradient(150deg, #0b1533 0%, #13265f 45%, #2f5bea 100%); }
 .login-grid { position: absolute; inset: 0; pointer-events: none; background-image: linear-gradient(#ffffff09 1px, transparent 1px), linear-gradient(90deg, #ffffff09 1px, transparent 1px); background-size: 36px 36px; mask-image: radial-gradient(ellipse at 50% 50%, #000, transparent 80%); }
 .login-brand { display: flex; align-items: center; gap: 12px; position: relative; flex-wrap: wrap; }
@@ -81,31 +79,27 @@ async function login() {
 .login-form-side { min-width: 0; max-width: none; margin: 0; padding: 64px 40px 90px; display: flex; justify-content: center; align-items: center; position: relative; }
 .login-form-card { width: 100%; max-width: 360px; }
 .login-mobile-brand { display: none; }
-.login-entry-label { display: flex; align-items: center; gap: 8px; color: #6a7891; font-size: 12px; margin-bottom: 20px; }
+.login-entry-label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin-bottom: 20px; }
 .login-entry-label>span { width: 6px; height: 6px; border-radius: 50%; background: #4f7cff; }
-.login-form-card h1 { font-size: 32px; line-height: 1.4; letter-spacing: 1px; color: #182641; font-weight: 750; }
-.login-subtitle { font-size: 13px; color: #738098; margin-top: 10px; }
-.login-account-heading { display: flex; gap: 8px; align-items: center; margin: 36px 0 25px; padding-bottom: 16px; border-bottom: 1px solid #e7ecf5; color: #315fd8; font-size: 14px; font-weight: 600; }
+.login-form-card h1 { font-size: 32px; line-height: 1.4; letter-spacing: 1px; color: var(--text); font-weight: 750; }
+.login-subtitle { font-size: 13px; color: var(--muted); margin-top: 10px; }
+.login-account-heading { display: flex; gap: 8px; align-items: center; margin: 36px 0 25px; padding-bottom: 16px; border-bottom: 1px solid var(--border); color: var(--brand); font-size: 14px; font-weight: 600; }
 .login-error { margin-bottom: 20px; }
 .login-field+.login-field { margin-top: 22px; }
-.login-field label { display: block; font-size: 13px; color: #34425a; margin-bottom: 10px; }
-.login-field :deep(.el-input__wrapper) { padding: 3px 14px; min-height: 48px; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px #dce3ef inset; }
+.login-field label { display: block; font-size: 13px; color: var(--text); margin-bottom: 10px; }
+.login-field :deep(.el-input__wrapper) { padding: 3px 14px; min-height: 48px; border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1px var(--border-strong) inset; }
 .login-field :deep(.el-input__wrapper.is-focus) { box-shadow: 0 0 0 1px #4f7cff inset, 0 0 0 3px #4f7cff15; }
 .login-field :deep(.el-input__prefix) { margin-right: 8px; color: #8a99b2; }
 .login-field :deep(.el-input__inner) { font-size: 13px; }
-.login-account-help { font-size: 11px; color: #758198; text-align: right; margin: 12px 0 24px; }
-.login-submit.el-button { width: 100%; height: 48px; display: flex; gap: 12px; border: 0; border-radius: 8px; background: linear-gradient(110deg, #4f7cff, #2f5bea); box-shadow: 0 6px 16px #2f5bea20; font-size: 14px; font-weight: 600; }
+.login-account-help { font-size: 11px; color: var(--muted); text-align: right; margin: 12px 0 24px; }
+.login-submit.el-button { width: 100%; height: 48px; display: flex; gap: 12px; border: 0; border-radius: 8px; background: linear-gradient(110deg, #315edc, #2347b8); color: #fff; box-shadow: 0 6px 16px #2f5bea20; font-size: 14px; font-weight: 600; }
 .login-submit:hover { filter: brightness(1.06); }
-.login-session-note { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 11px; color: #7b879d; margin-top: 14px; }
-.login-divider { display: flex; align-items: center; gap: 16px; color: #8b97aa; font-size: 11px; margin: 30px 0 20px; }
-.login-divider:before,.login-divider:after { content: ''; height: 1px; background: #e7ecf5; flex: 1; }
-.login-demo.el-button { width: 100%; height: 44px; gap: 9px; color: #53627c; border: 1px solid #dfe5ef; border-radius: 8px; background: transparent; font-size: 13px; }
-.login-demo:hover { color: #315fd8; border-color: #a2baff; background: #f0f4ff; }
-.login-demo-note { font-size: 11px; color: #6d7b92; text-align: center; margin-top: 12px; }
-.login-form-footer { position: absolute; bottom: 24px; text-align: center; font-size: 10px; color: #7e8aa0; line-height: 1.8; }
+.login-session-note { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); margin-top: 14px; }
+.login-form-footer { position: absolute; bottom: 24px; text-align: center; font-size: 10px; color: var(--muted); line-height: 1.8; }
 .login-form-footer span { margin-left: 14px; }
 @media(min-width: 1600px) { .login-form-card { max-width: 400px; } .login-brand-content { max-width: 700px; width: 100%; align-self: center; } }
 @media(max-width: 1000px) { .admin-login { grid-template-columns: minmax(0, 1fr) minmax(380px, 1fr); } .login-brand-side { padding: 30px 28px 24px; } .login-brand-en { display: none; } .login-features { gap: 12px; } .login-brand-footer span { display: none; } .login-form-side { padding: 48px 30px 80px; } }
-@media(max-width: 760px) { .admin-login { display: block; } .login-brand-side { display: none; } .login-form-side { min-height: 100vh; min-height: 100dvh; padding: 44px 28px 92px; } .login-mobile-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 38px; } .login-mobile-brand strong { font-size: 22px; letter-spacing: 3px; color: #243249; } .login-mobile-brand>span { font-size: 11px; border-left: 1px solid #d8dfec; padding-left: 12px; color: #718098; } .login-entry-label { display: none; } .login-form-card h1 { font-size: 28px; } .login-account-heading { margin-top: 28px; } .login-form-footer span { display: block; margin-left: 0; } .login-field :deep(.el-input__inner) { font-size: 16px; } }
-@media(max-height: 720px) and (min-width: 761px) { .login-brand-content { padding: 24px 0; } .login-brand-title { font-size: 34px; } .login-features { margin-top: 18px; } .login-form-side { padding-top: 24px; padding-bottom: 60px; } .login-account-heading { margin: 22px 0 20px; } .login-entry-label { margin-bottom: 12px; } .login-divider { margin: 22px 0 14px; } .login-field+.login-field { margin-top: 18px; } }
+@media(max-width: 760px) { .admin-login { display: block; } .login-brand-side { display: none; } .login-form-side { min-height: 100vh; min-height: 100dvh; padding: 44px 28px 92px; } .login-mobile-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 38px; } .login-mobile-brand strong { font-size: 22px; letter-spacing: 3px; color: var(--text); } .login-mobile-brand>span { font-size: 11px; border-left: 1px solid #d8dfec; padding-left: 12px; color: var(--muted); } .login-entry-label { display: none; } .login-form-card h1 { font-size: 28px; } .login-account-heading { margin-top: 28px; } .login-form-footer span { display: block; margin-left: 0; } .login-field :deep(.el-input__inner) { font-size: 16px; } }
+.login-theme { position: absolute; top: 24px; right: 24px; }
+@media(max-height:720px) and (min-width:761px) { .login-brand-content { padding: 24px 0; } .login-brand-title { font-size: 34px; } .login-form-side { padding-top: 70px; padding-bottom: 60px; } }
 </style>

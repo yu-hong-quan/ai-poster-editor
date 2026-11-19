@@ -1,15 +1,13 @@
-/** 与平台文档类型枚举一致；管理字段为待实现的后台接口契约。 */
+/** 设计类型与平台一致，权限和菜单由管理接口下发。 */
 export type DocType = 'poster' | 'ppt' | 'flowchart'
-export type Section = 'overview' | 'users' | 'works' | 'templates' | 'assets' | 'ai' | 'system'
-export interface AdminRecord {
-  id: string
-  title: string
-  owner: string
-  category: string
-  status: string
-  created_at: number
-  doc_type?: DocType
-  description: string
+export type Section = 'overview' | 'users' | 'works' | 'templates' | 'assets' | 'menus' | 'admins' | 'roles' | 'permissions'
+export interface MenuItem {
+  id: string; name: string; parent_id: string | null; route: Section | null; icon: string
+  permission_code: string; sort_order: number; status: string; builtin: number
+}
+export interface AdminProfile {
+  id: string; account: string; nickname: string; is_superuser: boolean
+  permissions: string[]; menus: MenuItem[]
 }
 export interface VisitDay { day: string; pv: number; uv: number }
 export interface Overview {
@@ -19,5 +17,5 @@ export interface Overview {
   assets: number
   recent: VisitDay[]
 }
-/** 预留服务端分页格式，尚未接入真实管理接口。 */
+/** 服务端分页格式，查询和分页参数统一使用 page/page_size。 */
 export interface PageResult<T> { items: T[]; total: number; page: number; page_size: number }
