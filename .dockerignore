@@ -5,6 +5,7 @@
 **/__pycache__
 **/*.pyc
 web/dist
+admin-web/dist
 server/.venv
 server/data
 server/.env

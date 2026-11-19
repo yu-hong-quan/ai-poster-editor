@@ -126,6 +126,7 @@ ai-poster-editor/
 │     ├─ db.py                  SQLite 读写（海报、模板）
 │     ├─ grsai.py               grsai 客户端
 │     └─ prompts.py             AI 提示词
+├─ admin-web/                   管理后台前端（与 web、server 同级，详见其 README）
 └─ web/                         前端
    ├─ index.html
    ├─ vite.config.ts            含 /api、/uploads 代理
@@ -895,7 +896,7 @@ v0.3.0 另外验证：
 **已知限制**
 
 1. 撤销 / 重做按页保存（切换页面后可继续撤销），历史只记录相邻状态的差异；切换 PPT 主题、母版同步等批量操作会作为一步记录在当前页。
-2. 暂无管理后台：用户、作品、访问统计需通过数据库客户端（如 Navicat）查看和维护。
+2. 管理后台已在仓库内 `admin-web/` 实现基础能力：独立管理员登录、按用户查看设计、多页只读预览、新增空白作品、修改名称/分组、删除与回收站恢复。后端接口位于 `server/app/admin.py`，在 server 目录运行 `python -m app.admin` 创建管理员；后台运行说明见 [admin-web/README.md](admin-web/README.md)。角色细分、AI 运营和商业化仍待建设。
 3. 生图任务结果缓存在内存，服务重启后只能重新查询。
 4. 「默认黑体 / 宋体 / 楷体」等系统字体依赖用户电脑，未安装时回退；9 款内置字体（思源黑体、站酷系列等）随站点部署，任何设备效果一致。
 5. Element Plus 依赖的 vueuse 声明需要 Node ≥ 22，Node 20 下安装有警告但可正常运行。

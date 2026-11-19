@@ -1,0 +1,75 @@
+# 绘境 · 管理后台
+
+位于平台仓库 `admin-web/` 的管理前端，与 `web/`、`server/` 同级，使用 Vue 3 + TypeScript + Vite + Element Plus。核心是按用户管理设计作品，查看实际设计效果。
+
+## 已实现
+
+- 独立管理员登录、退出、8 小时服务端会话与登录失败限流；平台用户令牌不能访问管理接口。
+- 用户列表、脱敏账号、作品数量；从用户进入其全部设计。
+- 海报 / PPT / 流程图筛选、作品名称查询、服务端分页。
+- 缩略图卡片和真实画板只读预览，支持多页切换、缩放与平移；复用平台渲染内核。
+- 为指定用户新增空白作品。
+- 修改作品名称与所属分组，**不修改用户设计的文字、图片、排版、页面、母版或缩略图**。
+- 删除填写原因并移入回收站，可恢复原设计；原分享链接撤销且恢复时不会自动重新公开。
+- 个人模板真实画板预览、素材原图查看、真实资源数量与访问统计。
+- 预览和写操作审计；写操作与审计同事务；修改/删除校验更新时间，防止覆盖用户的新版本。
+
+AI 配置、角色权限细分、审计查询页、官方模板运营与商业化仍为后续规划。当前所有管理员拥有全站管理权限，仅分配给可信人员。
+
+## 首次启动
+
+建议 Node.js 22+、npm 10+，Python 依赖使用现有平台 server 的虚拟环境。
+
+1. 在平台 `ai-poster-editor/server` 目录创建管理员（密码在终端隐藏输入，不提供默认账号密码）：
+
+```powershell
+.venv\Scripts\python.exe -m app.admin
+```
+
+该命令使用平台现有数据库配置，增建管理表，不覆盖已有管理员。
+
+2. 启动包含本次新增管理路由的平台后端：
+
+```powershell
+.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+3. 确保仓库内平台前端 `web/` 已安装依赖，供共享渲染内核解析字体与画布依赖；然后启动后台：
+
+```powershell
+cd D:\xiaoyu-study-project\ai-poster-editor\admin-web
+npm ci
+npm run dev
+```
+
+访问 `http://127.0.0.1:5174`，登录后使用真实数据。登录页“查看前端演示”只展示明确标注的虚构数据，不访问真实管理接口。管理员令牌仅保存在页面内存中，刷新后需要重新登录。
+
+复制 `.env.example` 为 `.env.local` 可配置 `API_TARGET`，默认 `http://127.0.0.1:8000`。开发时代理 `/api` 和 `/uploads`。
+
+## 检查与发布
+
+```powershell
+npm run typecheck
+npm run build
+npm run preview
+```
+
+后端回归在平台 server 目录执行：
+
+```powershell
+.venv\Scripts\python.exe -m unittest discover -s tests -p test_admin.py -v
+```
+
+测试只创建临时 SQLite，不连接现有业务数据库。生产部署需构建 `dist`，通过 HTTPS 和同源反向代理访问 `/api`、`/uploads`；Vite 开发代理不包含在构建产物中。预览字体与流程连线随平台内核一起打包。后台与平台源码在同一仓库中管理，打包前须安装 `web/` 和 `admin-web/` 各自的依赖。
+
+## 主要文件
+
+- `src/views/ManagedDesignsView.vue`：用户列表、作品卡片、新增、元信息修改、删除及回收站。
+- `src/components/DesignPreview.vue`：只读多页真实设计预览。
+- `src/views/ResourcesView.vue`：用户模板、素材真实查询与预览。
+- `src/api/admin.ts`、`src/api/request.ts`：管理接口与独立令牌。
+- `src/api/demo.ts`：独立的虚构演示数据。
+- `../server/app/admin.py`：管理接口、事务审计、管理员初始化命令。
+- `docs/管理后台规划.md`：功能边界、后续分期和验收。
+- `docs/管理接口契约.md`：当前真实接口与待建契约。
+- `docs/验证记录.md`：本次验证范围与限制。

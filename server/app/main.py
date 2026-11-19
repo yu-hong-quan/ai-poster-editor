@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, config, db, grsai, nicknames, prompts
+from . import admin, auth, config, db, grsai, nicknames, prompts
 
 User = Depends(auth.current_user)  # 需要登录的接口统一使用
 AiUser = Depends(auth.ai_user)  # AI 接口：需要登录且 AI 已开放（或内测账号）
@@ -21,12 +21,14 @@ AiUser = Depends(auth.ai_user)  # AI 接口：需要登录且 AI 已开放（或
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init_db()
+    admin.init_db()
     _sync_assets()
     yield
     db.close()
 
 
 app = FastAPI(title="绘境 Huijing API", lifespan=lifespan)
+app.include_router(admin.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.CORS_ORIGINS,
