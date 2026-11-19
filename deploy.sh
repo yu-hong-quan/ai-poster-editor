@@ -5,6 +5,7 @@
 #   ./deploy.sh login      首次登录 GHCR（需 GHCR_TOKEN=<PAT>）
 #   ./deploy.sh migrate    把旧的 SQLite 数据（data/poster.db）导入 PostgreSQL（可重复执行）
 #   ./deploy.sh backup     备份数据库 + 上传文件到 backups/
+#   ./deploy.sh admin      在当前容器数据库中创建管理员（交互输入账号与密码）
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -67,20 +68,31 @@ cmd_deploy() {
 
   echo "==> [ai-poster-editor] 等待启动..."
   for _ in $(seq 1 30); do
-    if curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null; then
-      echo "==> [ai-poster-editor] /api/health 正常：http://127.0.0.1:$PORT"
+    # 后台页面也必须存在，避免误把仅包含平台端的旧镜像报告为部署成功。
+    if curl -sf --max-time 5 "http://127.0.0.1:$PORT/api/health" >/dev/null \
+      && curl -sf --max-time 5 "http://127.0.0.1:$PORT/admin/" >/dev/null \
+      && [[ "$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/api/admin/auth/me")" == "401" ]]; then
+      echo "==> [ai-poster-editor] 服务与管理入口正常：http://127.0.0.1:$PORT/admin/"
       docker compose ps
       if [[ -f data/poster.db && ! -f data/.migrated ]]; then
         echo ""
         echo "==> 检测到旧的 SQLite 数据 data/poster.db，执行 ./deploy.sh migrate 导入 PostgreSQL"
       fi
+      echo "==> 首次使用后台：./deploy.sh admin 创建管理员；使用现有域名的 /admin/ 访问"
       echo "==> 完成"
       return
     fi
     sleep 2
   done
-  echo "==> [ai-poster-editor] 警告: /api/health 未通过，请执行: docker compose logs -f"
+  echo "==> [ai-poster-editor] 错误: 服务、后台页面或管理鉴权检查未通过，请执行: docker compose logs -f"
   docker compose ps
+  return 1
+}
+
+cmd_admin() {
+  check_env
+  # docker compose exec 不经过容器入口，显式使用服务用户，避免 SQLite 文件被 root 创建。
+  docker compose exec --user 10001:10001 ai-poster-editor python -m app.admin
 }
 
 cmd_migrate() {
@@ -113,8 +125,9 @@ case "${1:-deploy}" in
   deploy | "") cmd_deploy ;;
   migrate) cmd_migrate ;;
   backup) cmd_backup ;;
+  admin) cmd_admin ;;
   *)
-    echo "用法: ./deploy.sh [deploy|login|migrate|backup]"
+    echo "用法: ./deploy.sh [deploy|login|migrate|backup|admin]"
     exit 1
     ;;
 esac

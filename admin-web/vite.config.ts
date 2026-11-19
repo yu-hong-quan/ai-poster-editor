@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   return {
+    // 构建资源归入 /admin/，避免后台 JS、字体与平台根目录资源发生路径冲突。
+    base: mode === 'development' ? '/' : '/admin/',
     plugins: [vue()],
     // 预览直接复用平台渲染内核，避免另一套渲染器造成效果不一致。
     resolve: {

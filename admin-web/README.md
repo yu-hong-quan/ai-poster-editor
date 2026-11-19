@@ -48,6 +48,8 @@ npm run dev
 
 ## 检查与发布
 
+线上与平台端使用同一 Docker 镜像，后台入口为 `/admin/`。完整流程、Nginx 配置与超管创建命令见 [平台与后台部署流程](../docs/部署流程.md)。
+
 ```powershell
 npm run typecheck
 npm run build

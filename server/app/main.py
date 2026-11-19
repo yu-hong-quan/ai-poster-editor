@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import admin, auth, config, db, grsai, nicknames, prompts
+from .frontend import mount_frontends
 
 User = Depends(auth.current_user)  # 需要登录的接口统一使用
 AiUser = Depends(auth.ai_user)  # AI 接口：需要登录且 AI 已开放（或内测账号）
@@ -617,7 +618,5 @@ def health():
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")  # PWA 清单
 
-# 生产环境：如果前端已构建（web/dist），由后端直接托管，单进程即可部署
-_DIST = config.BASE_DIR.parent / "web" / "dist"
-if _DIST.is_dir():
-    app.mount("/", StaticFiles(directory=_DIST, html=True), name="web")
+# 生产环境共用镜像与域名，具体 /admin 路径必须位于平台根路径之前。
+mount_frontends(app, config.BASE_DIR.parent)

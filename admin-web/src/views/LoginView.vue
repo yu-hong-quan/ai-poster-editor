@@ -9,6 +9,8 @@ const password = ref('')
 const loading = ref(false)
 const error = ref('')
 const year = new Date().getFullYear()
+// 开发环境使用根路径，生产后台部署在 /admin/，图标随构建基址解析。
+const brandIcon = `${import.meta.env.BASE_URL}icon.svg`
 /** 不保存密码或令牌到浏览器持久存储，提交后清除密码输入。 */
 async function login() {
   if (loading.value) return
@@ -28,7 +30,7 @@ async function login() {
   <div class="admin-login">
     <aside class="login-brand-side" aria-label="绘境管理后台介绍">
       <div class="login-grid" aria-hidden="true"></div>
-      <header class="login-brand"><img src="/icon.svg" alt="" width="42" height="42" /><span>绘境</span><span class="login-brand-en">Huijing</span><span class="login-brand-label">管理后台</span></header>
+      <header class="login-brand"><img :src="brandIcon" alt="" width="42" height="42" /><span>绘境</span><span class="login-brand-en">Huijing</span><span class="login-brand-label">管理后台</span></header>
       <div class="login-brand-content">
         <div class="login-headline"><div class="login-brand-title">让每一份创作，<br />都被妥善管理。</div><p>连接创作者与作品，让设计管理井然有序。</p></div>
         <LoginBrandScene />
@@ -39,7 +41,7 @@ async function login() {
 
     <main class="login-form-side">
       <div class="login-form-card">
-        <div class="login-mobile-brand"><img src="/icon.svg" alt="" width="36" height="36" /><strong>绘境</strong><span>管理后台</span></div>
+        <div class="login-mobile-brand"><img :src="brandIcon" alt="" width="36" height="36" /><strong>绘境</strong><span>管理后台</span></div>
         <div class="login-entry-label"><span></span>绘境运营工作台</div>
         <h1>欢迎回来</h1><p class="login-subtitle">登录管理后台，照看每一个好设计。</p>
         <div class="login-account-heading"><el-icon><User /></el-icon><span>管理员登录</span></div>

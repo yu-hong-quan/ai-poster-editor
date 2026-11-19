@@ -14,6 +14,7 @@ import ResourcesView from './views/ResourcesView.vue'
 import { ElMessage } from 'element-plus'
 
 const section = ref<Section>(readSection())
+const brandIcon = `${import.meta.env.BASE_URL}icon.svg`
 const collapsed = ref(false)
 const revision = ref(0)
 const current = computed(() => navigation.find(item => item.key === section.value)!)
@@ -34,7 +35,7 @@ async function logout() {
   <div v-else class="app-shell" :class="{ collapsed }">
     <aside class="sidebar">
       <a class="brand" href="#/overview" aria-label="绘境管理后台首页">
-        <img src="/icon.svg" alt="" width="36" height="36" />
+        <img :src="brandIcon" alt="" width="36" height="36" />
         <div class="brand-name">绘境<span>管理后台</span></div>
       </a>
       <div class="nav-caption">工作空间</div>

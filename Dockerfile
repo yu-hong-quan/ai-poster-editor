@@ -1,13 +1,20 @@
 # syntax=docker/dockerfile:1
-# 绘境：单镜像部署。前端在构建阶段打包，由 FastAPI 直接托管 web/dist，同域单进程运行。
+# 绘境：平台与管理后台统一打包，FastAPI 分别托管 / 与 /admin/。
 
 # ---------- Stage 1：构建前端 ----------
-FROM node:20-alpine AS web
+FROM node:22-alpine AS web
 
-WORKDIR /web
+WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
+RUN npm run build
+
+# 后台直接引用 ../web/src 的画布和字体，因此两个前端保持与仓库一致的相对目录。
+WORKDIR /app/admin-web
+COPY admin-web/package.json admin-web/package-lock.json ./
+RUN npm ci
+COPY admin-web/ ./
 RUN npm run build
 
 # ---------- Stage 2：Python 运行时 ----------
@@ -30,7 +37,8 @@ COPY server/requirements.txt ./
 RUN pip install -r requirements.txt
 
 COPY server/app ./app
-COPY --from=web /web/dist /app/web/dist
+COPY --from=web /app/web/dist /app/web/dist
+COPY --from=web /app/admin-web/dist /app/admin-web/dist
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 # 去掉可能的 CRLF；数据目录（SQLite + 上传文件）通过 volume 挂载到 /app/server/data
