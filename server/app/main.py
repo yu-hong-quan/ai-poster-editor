@@ -1,4 +1,5 @@
 import mimetypes
+import json
 import secrets
 import re
 import time
@@ -11,11 +12,12 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from . import admin, auth, config, db, grsai, nicknames, prompts
 from .frontend import mount_frontends
 from .admin_system import router as admin_system_router
+from . import product_images, ai_guard
 
 User = Depends(auth.current_user)  # 需要登录的接口统一使用
 AiUser = Depends(auth.ai_user)  # AI 接口：需要登录且 AI 已开放（或内测账号）
@@ -24,6 +26,8 @@ AiUser = Depends(auth.ai_user)  # AI 接口：需要登录且 AI 已开放（或
 async def lifespan(_: FastAPI):
     db.init_db()
     admin.init_db()
+    ai_guard.init_db()
+    product_images.init_db()
     _sync_assets()
     yield
     db.close()
@@ -32,12 +36,14 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="绘境 Huijing API", lifespan=lifespan)
 app.include_router(admin.router)
 app.include_router(admin_system_router)
+app.include_router(product_images.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(ai_guard.AiBodyLimit)
 app.mount("/uploads", StaticFiles(directory=config.UPLOAD_DIR), name="uploads")
 
 
@@ -157,7 +163,7 @@ async def upload_avatar(file: UploadFile = File(...), user: dict = User):
     ext = Path(file.filename or "").suffix.lower()
     if ext not in AVATAR_EXT:
         raise HTTPException(400, "头像只支持 png / jpg / webp / gif")
-    content = await file.read()
+    content = await file.read(2 * 1024 * 1024 + 1)
     if len(content) > 2 * 1024 * 1024:
         raise HTTPException(400, "头像不能超过 2MB")
     name = f"avatar_{uuid.uuid4().hex}{ext}"
@@ -365,13 +371,15 @@ FONT_EXT = {".ttf", ".otf", ".woff", ".woff2"}
 
 
 @app.post("/api/uploads")
-async def upload(file: UploadFile = File(...), kind: str = Form(""), folder_id: str = Form(""), user: dict = User):
+async def upload(request: Request, file: UploadFile = File(...), kind: str = Form(""), folder_id: str = Form(""), user: dict = User):
+    ai_guard.rate(user['id'], request.client.host if request.client else 'unknown', upload=True)
     ext = Path(file.filename or "").suffix.lower()
     if ext not in ALLOWED_EXT | FONT_EXT:
         raise HTTPException(400, "只支持 png/jpg/webp/gif/svg 图片或 ttf/otf/woff/woff2 字体")
-    content = await file.read()
+    content = await file.read(config.MAX_UPLOAD_BYTES + 1)
     if len(content) > config.MAX_UPLOAD_BYTES:
         raise HTTPException(400, "文件不能超过 20MB")
+    ai_guard.reserve_upload(user['id'], len(content))
     prefix = {"thumb": "thumb_", "font": "font_"}.get(kind, "")
     name = f"{prefix}{uuid.uuid4().hex}{ext}"
     (config.UPLOAD_DIR / name).write_bytes(content)
@@ -439,10 +447,15 @@ def ai_config(user: dict | None = Depends(auth.optional_user)):
     }
 
 
+@app.get("/api/ai/usage")
+def ai_usage(user: dict = Depends(product_images.read_user)):
+    return ai_guard.usage(user['id'])
+
+
 class CopyIn(BaseModel):
     topic: str = Field(min_length=1, max_length=500)
-    style: str = ""
-    extra: str = ""
+    style: str = Field("", max_length=200)
+    extra: str = Field("", max_length=2000)
 
 
 @app.post("/api/ai/copywriting")
@@ -454,7 +467,7 @@ async def ai_copywriting(body: CopyIn, user: dict = AiUser):
 
 class PolishIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
-    instruction: str = "更有吸引力"
+    instruction: str = Field("更有吸引力", max_length=500)
 
 
 @app.post("/api/ai/polish")
@@ -475,11 +488,19 @@ async def ai_palette(body: PaletteIn, user: dict = AiUser):
 
 class LayoutIn(BaseModel):
     topic: str = Field(min_length=1, max_length=500)
-    style: str = ""
+    style: str = Field("", max_length=200)
     width: int = Field(1080, ge=100, le=8000)
     height: int = Field(1920, ge=100, le=8000)
     copyText: dict[str, Any] | None = None
     withImage: bool = True
+
+    @field_validator('copyText')
+    @classmethod
+    def bounded_copy(cls, value):
+        """版式接口允许结构化文案，但不允许通过嵌套字段绕过文本长度限制。"""
+        if value is not None and len(json.dumps(value, ensure_ascii=False)) > 8000:
+            raise ValueError('版式文案过长，请控制在 8000 字符以内')
+        return value
 
 
 @app.post("/api/ai/layout")
@@ -494,8 +515,8 @@ async def ai_layout(body: LayoutIn, user: dict = AiUser):
 class PptIn(BaseModel):
     topic: str = Field(min_length=1, max_length=1000)
     pages: int = Field(10, ge=3, le=30)
-    audience: str = ""
-    style: str = ""
+    audience: str = Field("", max_length=500)
+    style: str = Field("", max_length=200)
 
 
 @app.post("/api/ai/ppt")
@@ -538,14 +559,10 @@ async def ai_image_prompt(body: ImagePromptIn, user: dict = AiUser):
 class ImageIn(BaseModel):
     prompt: str = Field(min_length=1, max_length=4000)
     model: str | None = None
-    aspectRatio: str = "auto"
-    imageSize: str = "1K"
-    images: list[str] = []
-
-
-# task_id -> 已完成任务的本地结果（grsai 结果只保留 2 小时，且外链会跨域，所以落盘）
-_done_tasks: dict[str, dict] = {}
-_task_owner: dict[str, str] = {}  # task_id -> user_id，只有发起者能查询结果
+    aspectRatio: Literal["auto", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9"] = "1:1"
+    imageSize: Literal["1K", "2K", "4K"] = "1K"
+    images: list[str] = Field(default_factory=list, max_length=6)
+    request_key: str = Field(default_factory=lambda: uuid.uuid4().hex, min_length=16, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 @app.post("/api/ai/image")
@@ -553,42 +570,68 @@ async def ai_image(body: ImageIn, user: dict = AiUser):
     model = body.model or config.GRSAI_IMAGE_MODEL
     if model not in config.GRSAI_IMAGE_MODELS:
         raise HTTPException(400, f"不支持的图片模型：{model}")
-    task_id = await grsai.submit_image(body.prompt, model, body.aspectRatio, body.imageSize, body.images[:6])
-    _task_owner[task_id] = user["id"]
-    return {"id": task_id, "status": "running"}
+    if not body.prompt.strip():
+        raise HTTPException(400, "请填写生图要求")
+    product_images.validate_images(user["id"], body.images)
+    # 独立于上游编号的稳定请求号，重试不重复扣额；重启后仍能查询已提交任务。
+    oid = "image-" + ai_guard.fingerprint({"uid": user["id"], "key": body.request_key})
+    payload_hash = ai_guard.fingerprint(body.model_dump(exclude={"request_key"}))
+    with db.conn() as c:
+        ai_guard.lock(c)
+        existing = ai_guard.reserve(c, oid, user["id"], "image", ai_guard.image_units(body.imageSize, 1), 1, payload_hash)
+    if existing:
+        return json.loads(existing["result"]) if existing["result"] else {"id": oid, "status": "running"}
+    try:
+        provider_id = await grsai.submit_image(body.prompt, model, body.aspectRatio, body.imageSize, body.images)
+        with db.conn() as c:
+            c.execute("UPDATE ai_operations SET provider_id=? WHERE id=?", (provider_id, oid))
+    except Exception:
+        ai_guard.finish(oid, {"id": oid, "status": "failed", "error": "提交未确认，请核对服务商记录后再决定是否重新生图"})
+        raise HTTPException(502, "提交未确认，请稍后查看任务状态，避免重复生图")
+    return {"id": oid, "status": "running"}
 
 
 @app.get("/api/ai/image/{task_id}")
-async def ai_image_result(task_id: str, user: dict = AiUser):
-    if _task_owner.get(task_id) != user["id"]:
+async def ai_image_result(task_id: str, user: dict = Depends(product_images.read_user)):
+    with db.conn() as c:
+        row = c.execute("SELECT * FROM ai_operations WHERE id=? AND user_id=? AND kind='image'", (task_id, user["id"])).fetchone()
+    if not row:
         raise HTTPException(404, "任务不存在")
-    if task_id in _done_tasks:
-        return _done_tasks[task_id]
-
-    data = await grsai.query_image(task_id)
-    status = data.get("status", "running")
-    result = {"id": task_id, "status": status, "progress": data.get("progress", 0), "error": data.get("error") or ""}
-
-    if status == "succeeded":
-        urls = []
-        for item in data.get("results") or []:
-            if item.get("url"):
-                try:
+    if row["result"]:
+        return json.loads(row["result"])
+    now = time.time()
+    if now > row["expires_at"]:
+        result = {"id": task_id, "status": "failed", "error": "任务查询已超时，请核对服务商记录后再重试"}
+        ai_guard.finish(task_id, result)
+        return result
+    if not row["provider_id"]:
+        return {"id": task_id, "status": "running", "error": "正在确认上游提交，请勿重复生图"}
+    with db.conn() as c:
+        claimed = c.execute("UPDATE ai_operations SET polled_at=? WHERE id=? AND status='active' AND polled_at<?", (now, task_id, now - 600)).rowcount
+    if not claimed:
+        return {"id": task_id, "status": "running"}
+    try:
+        data = await grsai.query_image(row["provider_id"])
+        status = data.get("status", "running")
+        result = {"id": task_id, "status": status if status in ("succeeded", "failed", "violation") else "running", "progress": data.get("progress", 0), "error": ""}
+        if status == "succeeded":
+            urls = []
+            for item in (data.get("results") or [])[:4]:
+                if item.get("url"):
                     local = await grsai.download_to_uploads(item["url"])
                     db.add_asset(user["id"], local, ai=True)
                     urls.append(local)
-                except Exception as e:  # noqa: BLE001
-                    result["error"] = f"下载生成图片失败：{e}"
-        result["results"] = urls
-        result["progress"] = 100
-        if not urls:
-            result["status"] = "failed"
-        _done_tasks[task_id] = result
-    elif status in ("failed", "violation"):
-        if status == "violation" and not result["error"]:
-            result["error"] = "内容违规，请修改提示词"
-        _done_tasks[task_id] = result
-    return result
+            if not urls:
+                raise ValueError("没有可保存的图片")
+            result.update(results=urls, progress=100)
+            ai_guard.finish(task_id, result)
+        elif status in ("failed", "violation"):
+            result["error"] = "生成失败或内容未通过审核，请调整后重试"
+            ai_guard.finish(task_id, result)
+        return result
+    finally:
+        with db.conn() as c:
+            c.execute("UPDATE ai_operations SET polled_at=? WHERE id=?", (time.time() - 597, task_id))
 
 
 # ======================= 访问统计 =======================

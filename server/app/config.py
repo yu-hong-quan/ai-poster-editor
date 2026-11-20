@@ -33,6 +33,23 @@ AI_ENABLED = os.getenv("AI_ENABLED", "false").strip().lower() in ("1", "true", "
 AI_BETA_ACCOUNTS = {a.strip().lower() for a in os.getenv("AI_BETA_ACCOUNTS", "").split(",") if a.strip()}
 AI_BETA_MESSAGE = "AI 功能还在内测中，敬请期待！"
 
+# AI 防刷额度统一由服务端控制；图片按分辨率计单位：1K=1、2K=2、4K=4。
+AI_USER_RPM = max(1, int(os.getenv("AI_USER_RPM", "6")))
+AI_IP_RPM = max(1, int(os.getenv("AI_IP_RPM", "30")))
+AI_GLOBAL_RPM = max(1, int(os.getenv("AI_GLOBAL_RPM", "120")))
+AI_POLL_RPM = max(1, int(os.getenv("AI_POLL_RPM", "120")))
+AI_TEXT_DAILY = max(1, int(os.getenv("AI_TEXT_DAILY", "60")))
+AI_GLOBAL_TEXT_DAILY = max(1, int(os.getenv("AI_GLOBAL_TEXT_DAILY", "1000")))
+AI_IMAGE_DAILY = max(1, int(os.getenv("AI_IMAGE_DAILY", "20")))
+AI_GLOBAL_IMAGE_DAILY = max(1, int(os.getenv("AI_GLOBAL_IMAGE_DAILY", "500")))
+AI_USER_IMAGE_CONCURRENCY = max(1, int(os.getenv("AI_USER_IMAGE_CONCURRENCY", "4")))
+AI_GLOBAL_IMAGE_CONCURRENCY = max(1, int(os.getenv("AI_GLOBAL_IMAGE_CONCURRENCY", "16")))
+AI_USER_TEXT_CONCURRENCY = max(1, int(os.getenv("AI_USER_TEXT_CONCURRENCY", "1")))
+AI_GLOBAL_TEXT_CONCURRENCY = max(1, int(os.getenv("AI_GLOBAL_TEXT_CONCURRENCY", "8")))
+UPLOAD_USER_RPM = max(1, int(os.getenv("UPLOAD_USER_RPM", "20")))
+UPLOAD_DAILY_MB = max(1, int(os.getenv("UPLOAD_DAILY_MB", "200")))
+UPLOAD_GLOBAL_DAILY_MB = max(1, int(os.getenv("UPLOAD_GLOBAL_DAILY_MB", "2048")))
+
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024

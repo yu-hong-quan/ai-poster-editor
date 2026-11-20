@@ -18,13 +18,15 @@ export function setUnauthorizedHandler(fn: () => void) {
 /** 接口错误，附带 HTTP 状态码 */
 export class ApiError extends Error {
   status: number
+  retryAfter = 0
   constructor(message: string, status: number) {
     super(message)
     this.status = status
   }
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+/** 各业务模块共用鉴权、401 处理和接口错误格式。 */
+export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }
   if (authToken) headers.Authorization = `Bearer ${authToken}`
   const res = await fetch(url, { ...init, headers: { ...headers, ...(init?.headers as Record<string, string>) } })
@@ -37,7 +39,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       /* ignore */
     }
-    throw new ApiError(msg, res.status)
+    const error = new ApiError(msg, res.status)
+    error.retryAfter = Number(res.headers.get('Retry-After')) || 0
+    throw error
   }
   return res.json() as Promise<T>
 }
@@ -329,7 +333,7 @@ export const aiApi = {
     post<{ title?: string; slides: import('@/core/ppt').SlideContent[] }>('/api/ai/ppt', body),
   flowchart: (body: { description: string; kind: 'flow' | 'industrial'; direction: 'auto' | 'TB' | 'LR' }) =>
     post<import('@/core/flow').FlowSpec & { title?: string }>('/api/ai/flowchart', body),
-  submitImage: (body: ImageRequest) => post<ImageTask>('/api/ai/image', body),
+  submitImage: (body: ImageRequest) => post<ImageTask>('/api/ai/image', { ...body, request_key: crypto.randomUUID() }),
   imageResult: (id: string) => request<ImageTask>(`/api/ai/image/${id}`),
 
   /** 提交并轮询直到完成 */
@@ -338,7 +342,7 @@ export const aiApi = {
     onProgress?: (p: number) => void,
     signal?: { cancelled: boolean },
   ): Promise<string[]> {
-    const task = await post<ImageTask>('/api/ai/image', body)
+    const task = await post<ImageTask>('/api/ai/image', { ...body, request_key: crypto.randomUUID() })
     const start = Date.now()
     while (true) {
       await new Promise((r) => setTimeout(r, 2500))

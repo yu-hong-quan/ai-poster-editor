@@ -20,7 +20,7 @@ import secrets
 import threading
 import time
 
-from fastapi import Header, HTTPException
+from fastapi import Header, HTTPException, Request
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 from . import config, db
@@ -101,12 +101,25 @@ def ai_allowed(user: dict | None) -> bool:
     return any((user.get(k) or "").lower() in config.AI_BETA_ACCOUNTS for k in ("phone", "email"))
 
 
-def ai_user(authorization: str | None = Header(default=None)) -> dict:
-    """FastAPI 依赖：要求已登录且 AI 对其开放"""
+async def ai_user(request: Request, authorization: str | None = Header(default=None)):
+    """所有 AI 付费入口共用账号/IP 限流；文本调用持有并发租约，查询不扣日额度。"""
+    from . import ai_guard
     user = current_user(authorization)
     if not ai_allowed(user):
         raise HTTPException(403, config.AI_BETA_MESSAGE)
-    return user
+    paid = request.method == 'POST'
+    ai_guard.rate(user['id'], request.client.host if request.client else 'unknown', paid)
+    operation = None
+    if paid:
+        if not config.GRSAI_API_KEY:
+            raise HTTPException(400, "尚未配置 AI 服务")
+        if request.url.path not in ('/api/ai/image', '/api/product-images/jobs'):
+            operation = ai_guard.acquire_text(user['id'])
+    try:
+        yield user
+    finally:
+        if operation:
+            ai_guard.finish(operation)
 
 
 def current_token(authorization: str | None = Header(default=None)) -> str | None:

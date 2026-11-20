@@ -61,6 +61,7 @@ async function start(type: DocType, size?: SizePreset) {
         </article>
       </div>
       <p class="hint"><el-icon><Plus /></el-icon>随时通过顶部「新建」，开启下一次创作</p>
+      <button class="ai-entry" @click="auth.loggedIn ? auth.go('product-images') : (auth.returnTo = '/product-images', auth.go('login'))"><span class="ai-symbol"><el-icon><MagicStick /></el-icon></span><span><strong>AI 产品图</strong><small>上传产品与场景参考，探索多套视觉方案</small></span><el-icon><Right /></el-icon></button>
     </div>
   </section>
 </template>
@@ -93,6 +94,7 @@ h2 { margin: 0; font-size: 21px; font-weight: 650; }
 .chip:hover, .chip:focus-visible { color: var(--primary); border-color: var(--primary); background: var(--active-bg); }
 button:disabled { cursor: wait; opacity: .65; }
 .hint { display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--muted); font-size: 12px; margin: 28px 0 0; }
+.ai-entry { display: flex; align-items: center; gap: 16px; width: 100%; margin-top: 28px; padding: 20px 24px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg); color: var(--text); text-align: left; cursor: pointer; }.ai-entry:hover { border-color: var(--primary); }.ai-entry strong { display: block; font-size: 16px; }.ai-entry small { display: block; margin-top: 5px; color: var(--label); }.ai-entry > .el-icon { margin-left: auto; }.ai-symbol { display: grid; place-items: center; width: 42px; height: 42px; background: var(--active-bg); color: var(--primary); border-radius: 10px; font-size: 22px; }
 /* 画布使用固定的作品配色，外围交互区域使用主题变量，以兼容深浅模式。 */
 .poster-art { position: relative; width: 120px; height: 172px; background: #f7efda; transform: rotate(7deg); overflow: hidden; box-shadow: 0 8px 16px #223a3026; }
 .poster-back { position: absolute; width: 120px; height: 166px; background: #91a793; transform: translate(-35px, 4px) rotate(-12deg); }

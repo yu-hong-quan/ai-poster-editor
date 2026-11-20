@@ -14,6 +14,7 @@ import { onBeforeUnmount, watch } from 'vue'
 import LoginPage from './views/LoginPage.vue'
 import ShareView from './views/ShareView.vue'
 import PresenterView from './views/PresenterView.vue'
+import ProductImagesView from './views/ProductImagesView.vue'
 import LoginPrompt from './components/auth/LoginPrompt.vue'
 import { useAuthStore } from './stores/auth'
 import { installGuestGuard } from './composables/guestGuard'
@@ -97,7 +98,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="layout" :class="{ compact: store.compact, narrow: store.narrow, touch: store.touch }">
+  <div class="layout" :inert="auth.route === 'product-images'" :class="{ compact: store.compact, narrow: store.narrow, touch: store.touch }">
     <TopBar class="top" />
     <LeftPanel class="left" />
     <main class="center canvas-stage">
@@ -114,6 +115,7 @@ onBeforeUnmount(() => {
   <LoginPage v-if="auth.route === 'login' || auth.route === 'register'" />
   <ShareView v-else-if="auth.route === 'share'" />
   <PresenterView v-else-if="auth.route === 'presenter'" />
+  <ProductImagesView v-else-if="auth.route === 'product-images' && auth.ready && auth.loggedIn" :key="auth.user?.id" />
   <LoginPrompt />
 </template>
 

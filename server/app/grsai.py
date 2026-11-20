@@ -61,6 +61,8 @@ async def chat(messages: list[dict], temperature: float = 0.8, model: str | None
         "messages": messages,
         "stream": False,
         "temperature": temperature,
+        # 限制每次文本调用的最大输出，避免长文案或异常循环持续消耗上游额度。
+        "max_tokens": 8192,
     }
     async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15)) as client:
         try:

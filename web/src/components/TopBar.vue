@@ -72,6 +72,7 @@ async function importJson(e: Event) {
 }
 
 function onCommand(cmd: string) {
+  if (cmd === 'productImages') auth.go('product-images')
   if (cmd === 'new') onNew()
   if (cmd === 'open') onOpenList()
   if (cmd === 'template') onSaveTemplate()
@@ -146,6 +147,7 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
       <span v-if="store.dirty && !store.compact && auth.loggedIn" class="muted unsaved">未保存</span>
       <!-- 游客看不到无法使用的按钮；放映属于“看”，游客也可用 -->
       <template v-if="auth.loggedIn">
+        <el-button v-if="store.showStart" @click="auth.go('product-images')"><el-icon><MagicStick /></el-icon><span class="btn-text">&nbsp;产品图</span></el-button>
         <el-button @click="onNew"><el-icon><DocumentAdd /></el-icon><span class="btn-text">&nbsp;新建</span></el-button>
         <el-button @click="onOpenList"><el-icon><FolderOpened /></el-icon><span class="btn-text">&nbsp;我的作品</span></el-button>
         <el-button :loading="store.saving" @click="store.save()"><el-icon><Finished /></el-icon><span class="btn-text">&nbsp;保存</span></el-button>
