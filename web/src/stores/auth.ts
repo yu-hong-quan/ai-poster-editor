@@ -42,12 +42,13 @@ function writeToken(t: string) {
 }
 
 /** 页面路由：设计页 / 登录 / 注册 / 分享预览（基于 hash，无需引入路由库） */
-export type Route = 'home' | 'login' | 'register' | 'share' | 'presenter'
+export type Route = 'home' | 'login' | 'register' | 'share' | 'presenter' | 'product-images'
 
 function parseRoute(): Route {
   const h = location.hash.replace(/^#\/?/, '')
   if (h.startsWith('s/')) return 'share'
   if (h === 'presenter') return 'presenter'
+  if (h === 'product-images') return 'product-images'
   return h === 'login' || h === 'register' ? h : 'home'
 }
 
@@ -88,7 +89,10 @@ export const useAuthStore = defineStore('auth', () => {
   }
   /** 未登录且没有选择「先逛逛」时，访问设计页重定向到登录页 */
   function redirectIfGuest() {
-    if (!loggedIn.value && !guestBrowsing.value && route.value === 'home') go('login')
+    if (!loggedIn.value && route.value === 'product-images') {
+      returnTo.value = '/product-images'
+      go('login')
+    } else if (!loggedIn.value && !guestBrowsing.value && route.value === 'home') go('login')
   }
 
   function afterAuth() {
@@ -102,6 +106,10 @@ export const useAuthStore = defineStore('auth', () => {
   const promptVisible = ref(false)
   const promptReason = ref('')
   function promptLogin(reason = '') {
+    if (route.value === 'product-images') {
+      returnTo.value = '/product-images'
+      return go('login')
+    }
     if (route.value !== 'home') return
     // 没选择游客浏览（例如登录过期）：直接去登录页
     if (!guestBrowsing.value) return go('login')
