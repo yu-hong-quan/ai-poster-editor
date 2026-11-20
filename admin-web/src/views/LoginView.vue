@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { ArrowRight, CircleCheck, Lock, User } from '@element-plus/icons-vue'
 import { adminApi } from '../api/admin'
-import { session } from '../stores/session'
+import { setSession } from '../stores/session'
 import LoginBrandScene from '../components/LoginBrandScene.vue'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
 const account = ref('')
@@ -20,8 +20,7 @@ async function login() {
   error.value = ''
   try {
     const result = await adminApi.login(account.value.trim(), password.value)
-    session.token = result.token
-    session.admin = result.admin
+    setSession(result.token, result.admin)
   } catch (e) { error.value = e instanceof Error ? e.message : '登录失败' }
   finally { loading.value = false; password.value = '' }
 }

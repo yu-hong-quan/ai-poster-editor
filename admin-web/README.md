@@ -42,7 +42,7 @@ npm ci
 npm run dev
 ```
 
-访问 `http://127.0.0.1:5174`，必须使用管理员账号登录。后台仅从管理接口加载业务数据，不提供演示入口或模拟数据回退。管理员令牌仅保存在页面内存中，刷新后需要重新登录。
+访问 `http://127.0.0.1:5174`，必须使用管理员账号登录。后台仅从管理接口加载业务数据，不提供演示入口或模拟数据回退。管理员令牌保存在当前页签的 sessionStorage 中，刷新后先向服务端验证会话并重新获取权限和菜单，再恢复当前页面；不缓存密码或授权快照。服务端会话过期、主动退出或本人重设密码后需要重新登录。
 
 复制 `.env.example` 为 `.env.local` 可配置 `API_TARGET`，默认 `http://127.0.0.1:8000`。开发时代理 `/api` 和 `/uploads`。
 
@@ -51,6 +51,7 @@ npm run dev
 线上与平台端使用同一 Docker 镜像，后台入口为 `/admin/`。完整流程、Nginx 配置与超管创建命令见 [平台与后台部署流程](../docs/部署流程.md)。
 
 ```powershell
+npm run test:session
 npm run typecheck
 npm run build
 npm run preview

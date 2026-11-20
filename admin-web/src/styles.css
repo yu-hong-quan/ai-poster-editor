@@ -617,6 +617,7 @@ footer {
 .system-form .el-select { width: 100%; }
 .permission-tree { width: 100%; max-height: 360px; overflow: auto; border: 1px solid var(--border); padding: 12px; border-radius: 6px; }
 .system-form .el-form-item { margin-bottom: 22px; }
+.session-state { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--page-bg); color: var(--text); }
 .dark .el-button--primary:not(.is-link):not(.is-text) { --el-button-text-color: #101827; --el-button-hover-text-color: #101827; --el-button-active-text-color: #101827; }
 .dark .metric-0 { background: #244cad; border-color: #244cad; color: #fff; }
 .dark .metric-0>div,.dark .metric-0 small,.dark .metric-0 .metric-arrow { color: #e4ecff; }

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ArrowRight, Fold, Refresh } from '@element-plus/icons-vue'
 import { pages, readSection } from './config/navigation'
 import OverviewView from './views/OverviewView.vue'
-import { hasPermission, session } from './stores/session'
+import { clearSession, hasPermission, restoreSession, session } from './stores/session'
 import { adminApi } from './api/admin'
 import LoginView from './views/LoginView.vue'
 import ManagedDesignsView from './views/ManagedDesignsView.vue'
@@ -21,6 +21,7 @@ const current = computed(() => ({ ...pages[section.value], title: session.admin?
 const visibleMenus = computed(() => session.admin?.menus || [])
 const canVisit = computed(() => hasPermission(current.value.permission) && visibleMenus.value.some(item => item.route === section.value))
 const syncRoute = () => { section.value = readSection() }
+onMounted(() => { void restoreSession(adminApi.me) })
 window.addEventListener('hashchange', syncRoute)
 onUnmounted(() => window.removeEventListener('hashchange', syncRoute))
 /** 登录或更新自身授权后回到可访问页面，手动越权地址仍显示无权限。 */
@@ -30,13 +31,15 @@ function goAvailable() {
 }
 watch(() => session.admin, () => { if (session.admin && !canVisit.value) goAvailable() })
 async function logout() {
-  try { await adminApi.logout(); session.token = ''; session.admin = null }
+  try { await adminApi.logout(); clearSession() }
   catch (e) { ElMessage.error(e instanceof Error ? e.message : '退出失败') }
 }
 </script>
 
 <template>
-  <LoginView v-if="!session.token" />
+  <div v-if="!session.ready" class="session-state" role="status"><el-icon class="is-loading" :size="26"><Refresh /></el-icon><p>正在恢复登录状态…</p></div>
+  <div v-else-if="session.token && !session.admin" class="session-state"><el-result icon="error" title="暂时无法验证登录状态" :sub-title="session.restoreError"><template #extra><el-button type="primary" @click="restoreSession(adminApi.me)">重试</el-button><el-button @click="clearSession">重新登录</el-button></template></el-result></div>
+  <LoginView v-else-if="!session.token" />
   <div v-else class="app-shell" :class="{ collapsed }">
     <aside class="sidebar"><a class="brand" href="#/overview" aria-label="绘境管理后台首页"><img :src="brandIcon" alt="" width="36" height="36" /><div class="brand-name">绘境<span>管理后台</span></div></a><div class="nav-caption">工作空间</div><nav aria-label="后台主导航"><AdminNavigation :items="visibleMenus" :section="section" :collapsed="collapsed" /></nav></aside>
     <div class="workspace">

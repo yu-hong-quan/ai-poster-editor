@@ -5,7 +5,7 @@ import { Plus } from '@element-plus/icons-vue'
 import { systemApi } from '../api/system'
 import type { SystemCatalog, SystemKind, SystemRecord } from '../api/system'
 import { adminApi } from '../api/admin'
-import { hasPermission, session } from '../stores/session'
+import { clearSession, hasPermission, session } from '../stores/session'
 
 const props = defineProps<{ section: SystemKind }>()
 const names = { menus: '菜单', admins: '后台用户', roles: '角色', permissions: '权限' }
@@ -99,7 +99,7 @@ async function save() {
     await systemApi.save(props.section, editing.value?.id || null, payload)
     dialogOpen.value = false
     if (props.section === 'admins' && editing.value?.id === session.admin?.id && form.password) {
-      session.token = ''; session.admin = null; ElMessage.success('密码已更新，请重新登录'); return
+      clearSession(); ElMessage.success('密码已更新，请重新登录'); return
     }
     form.password = ''
     session.admin = await adminApi.me()
