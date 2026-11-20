@@ -168,7 +168,7 @@ export const labelOf = (box: IUI) => (box.children as IUI[] | undefined)?.find((
  * 页面 JSON 载入后由 hydrate() 重建为可交互的 Connector。
  */
 export class FlowManager {
-  private motions = new Map<IUI, { overlay: Path; animation: ReturnType<Path['animate']> }>()
+  private motions = new Map<IUI, { animation: ReturnType<Path['animate']> }>()
   playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   constructor(private ed: PosterEditor) {
     document.addEventListener('visibilitychange', this.syncPlayback)
@@ -193,30 +193,29 @@ export class FlowManager {
     this.motions.clear()
   }
 
-  /** 独立虚线覆盖层复用插件真实路径，保留底线、箭头及标签；只序列化业务参数。 */
+  /** 直接移动原连线的同色虚线，箭头和文字不变；保存时还原静态样式以排除逐帧偏移。 */
   private attachMotion(c: Connector, data: ConnData) {
     const motion = normalizeFlowMotion(data.motion)
     if (!motion.enabled) return
     const wire = (c as any).wire as Path
     const dash = Math.max(8, data.strokeWidth * 4)
     const gap = Math.max(8, data.strokeWidth * 3)
-    const overlay = new Path({ path: wire.path, stroke: motion.color, strokeWidth: data.strokeWidth, strokeWidthFixed: wire.strokeWidthFixed, dashPattern: [dash, gap], dashOffset: 0, hittable: false, editable: false, data: { flowMotionOverlay: true } })
-    c.add(overlay, c.children.indexOf(wire) + 1)
-    const { offset, duration } = flowMotionTiming(motion, dash + gap)
-    const animation = overlay.animate({ dashOffset: offset }, { duration, easing: 'linear', loop: true })
-    this.motions.set(c as unknown as IUI, { overlay, animation })
+    const pattern = data.dashPattern?.length ? data.dashPattern : [dash, gap]
+    wire.dashPattern = pattern
+    wire.dashOffset = 0
+    const { offset, duration } = flowMotionTiming(motion, pattern.reduce((sum, value) => sum + value, 0))
+    const animation = wire.animate({ dashOffset: offset }, { duration, easing: 'linear', loop: true })
+    this.motions.set(c as unknown as IUI, { animation })
     this.syncPlayback()
-    const update = (c as any).update.bind(c)
-    ;(c as any).update = () => {
-      const result = update()
-      if (overlay.path !== wire.path) overlay.path = wire.path
-      if (overlay.strokeWidthFixed !== wire.strokeWidthFixed) overlay.strokeWidthFixed = wire.strokeWidthFixed
-      return result
-    }
     const serialize = c.toJSON.bind(c)
     c.toJSON = (...args: any[]) => {
       const json = serialize(...args)
-      if (json.children) json.children = json.children.filter((child: any) => !child.data?.flowMotionOverlay)
+      const savedWire = json.children?.[c.children.indexOf(wire)]
+      if (savedWire) {
+        if (data.dashPattern?.length) savedWire.dashPattern = [...data.dashPattern]
+        else delete savedWire.dashPattern
+        delete savedWire.dashOffset
+      }
       return json
     }
     const destroy = c.destroy.bind(c)

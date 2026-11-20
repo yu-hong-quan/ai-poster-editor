@@ -160,7 +160,7 @@ const multipleNodes = computed(() => sel.value.count > 1)
     <template v-if="motion.enabled">
       <div class="row"><label>方向</label><el-radio-group :model-value="motion.direction" @change="(v: any) => setMotion({ direction: v })"><el-radio-button value="forward">正向</el-radio-button><el-radio-button value="reverse">反向</el-radio-button></el-radio-group></div>
       <div class="row"><label>速度</label><el-select :model-value="motion.speed" aria-label="流动速度" @change="(v: any) => setMotion({ speed: v })"><el-option label="慢" value="slow" /><el-option label="中" value="normal" /><el-option label="快" value="fast" /></el-select></div>
-      <div class="row"><label>流光色</label><el-color-picker :model-value="motion.color" @change="(v: any) => setMotion({ color: v || '#38bdf8' })" /></div>
+      <p class="tip">动画颜色跟随上方连线颜色，单色虚线沿路径流动。</p>
       <p class="tip">正向沿起点流向终点。顶部可暂停全图动画；图片、PDF 和 draw.io 导出为静态效果，JSON 保留动画设置。</p>
     </template>
     <div class="row">

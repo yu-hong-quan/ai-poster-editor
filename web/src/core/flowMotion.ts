@@ -3,9 +3,8 @@ export interface FlowMotion {
   enabled: boolean
   direction: 'forward' | 'reverse'
   speed: 'slow' | 'normal' | 'fast'
-  color: string
 }
-export const DEFAULT_FLOW_MOTION: FlowMotion = { enabled: false, direction: 'forward', speed: 'normal', color: '#38bdf8' }
+export const DEFAULT_FLOW_MOTION: FlowMotion = { enabled: false, direction: 'forward', speed: 'normal' }
 
 /** 兼容旧作品和不完整导入，避免非法参数导致动画异常或无限快循环。 */
 export function normalizeFlowMotion(value?: Partial<FlowMotion> | null): FlowMotion {
@@ -13,7 +12,6 @@ export function normalizeFlowMotion(value?: Partial<FlowMotion> | null): FlowMot
     enabled: value?.enabled === true,
     direction: value?.direction === 'reverse' ? 'reverse' : 'forward',
     speed: value?.speed === 'slow' || value?.speed === 'fast' ? value.speed : 'normal',
-    color: typeof value?.color === 'string' && /^#[0-9a-f]{6}$/i.test(value.color) ? value.color : DEFAULT_FLOW_MOTION.color,
   }
 }
 
