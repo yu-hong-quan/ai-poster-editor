@@ -98,24 +98,27 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="layout" :inert="auth.route === 'product-images'" :class="{ compact: store.compact, narrow: store.narrow, touch: store.touch }">
+  <div class="layout" :class="{ compact: store.compact, narrow: store.narrow, touch: store.touch, 'product-mode': auth.route === 'product-images' }">
     <TopBar class="top" />
     <LeftPanel class="left" />
-    <main class="center canvas-stage">
+    <main v-show="auth.route !== 'product-images'" class="center canvas-stage">
       <CanvasArea @ready="onCanvasReady" />
       <PageBar />
     </main>
-    <RightPanel class="right" :class="{ drawer: store.compact, open: store.rightOpen }" />
+    <RightPanel v-show="auth.route !== 'product-images'" class="right" :class="{ drawer: store.compact, open: store.rightOpen }" />
+    <!-- 共享平台导航，切换工具保留产品图表单和当前画布，退出账号时清空缓存。 -->
+    <KeepAlive v-if="auth.ready && auth.loggedIn" :max="1">
+      <ProductImagesView v-if="auth.route === 'product-images'" :key="auth.user?.id" class="product-content" />
+    </KeepAlive>
     <!-- 紧凑布局下打开属性抽屉时的遮罩，点击关闭 -->
-    <div v-if="store.compact && store.rightOpen" class="drawer-mask" @click="store.rightOpen = false"></div>
+    <div v-if="auth.route !== 'product-images' && store.compact && store.rightOpen" class="drawer-mask" @click="store.rightOpen = false"></div>
     <!-- 首次进入：选择要创建的设计类型 -->
-    <StartScreen v-if="store.showStart" />
+    <StartScreen v-if="store.showStart && auth.route !== 'product-images'" />
   </div>
   <!-- 登录 / 注册页覆盖在设计页之上（设计页保持挂载，返回时无需重新初始化画布） -->
   <LoginPage v-if="auth.route === 'login' || auth.route === 'register'" />
   <ShareView v-else-if="auth.route === 'share'" />
   <PresenterView v-else-if="auth.route === 'presenter'" />
-  <ProductImagesView v-else-if="auth.route === 'product-images' && auth.ready && auth.loggedIn" :key="auth.user?.id" />
   <LoginPrompt />
 </template>
 
@@ -137,6 +140,11 @@ onBeforeUnmount(() => {
     'top top'
     'left center';
 }
+.layout.product-mode {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'top top' 'left center';
+}
+.product-content { grid-area: center; min-height: 0; min-width: 0; }
 .right.drawer {
   position: fixed;
   top: 60px;

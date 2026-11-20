@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, onActivated, onDeactivated, onBeforeUnmount, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ApiError, aiApi, type AiConfig } from '@/api'
 import { productImagesApi, type AiUsage, type ProductImageJob, type ProductImageOptions } from '@/api/productImages'
@@ -22,6 +22,7 @@ export function useProductImages() {
   const active = computed(() => jobs.value.find(j => j.status === 'running'))
   const pending = ref<(ProductImageOptions & { prompt: string; request_key: string })>()
   let disposed = false
+  let activeView = true
   let timer: ReturnType<typeof setTimeout> | undefined
   let polling = false
   let selectionVersion = 0
@@ -80,7 +81,8 @@ export function useProductImages() {
   }
 
   async function poll() {
-    if (disposed || polling) return
+    if (disposed || !activeView || polling) return
+    clearTimeout(timer)
     polling = true
     try {
       for (const job of jobs.value.filter(j => j.status === 'running')) {
@@ -97,7 +99,7 @@ export function useProductImages() {
     }
     finally {
       polling = false
-      if (!disposed) timer = setTimeout(poll, pollDelay)
+      if (!disposed && activeView) timer = setTimeout(poll, pollDelay)
     }
   }
 
@@ -142,6 +144,9 @@ export function useProductImages() {
   }
   async function init() { await Promise.all([loadConfig(), history(), loadUsage()]); if (!disposed) void poll() }
   void init()
+  // 工具切换保留表单，但离开产品图时停止轮询；回到工作区再恢复，避免后台刷请求。
+  onActivated(() => { activeView = true; clearTimeout(timer); void poll(); void loadUsage() })
+  onDeactivated(() => { activeView = false; clearTimeout(timer) })
   onBeforeUnmount(() => { disposed = true; clearTimeout(timer) })
   return { form, prompt, config, configError, usage, jobs, selected, loading, submitting, optimizing, error, historyError, hasMore, ready, active, pending, loadConfig, history, select, optimize, create, reuse }
 }

@@ -95,20 +95,22 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
 </script>
 
 <template>
-  <header class="topbar" :class="{ narrow: store.narrow, compact: store.compact }">
+  <header class="topbar" :class="{ narrow: store.narrow, compact: store.compact, 'product-mode': auth.route === 'product-images' }">
     <div class="brand guest-allow" title="关于绘境" @click="showAbout = true">
       <BrandLogo :size="30" />
       <span class="brand-name">绘境</span>
     </div>
 
-    <MenuBar @command="onCommand" />
+    <MenuBar v-if="auth.route !== 'product-images'" @command="onCommand" />
+    <div v-else class="workspace-title">AI 产品图<span>产品场景创作</span></div>
 
-    <template v-if="!store.showStart">
+    <template v-if="!store.showStart && auth.route !== 'product-images'">
       <el-tag class="doc-type narrow-hide" effect="plain" round>{{ store.docDef.label }}</el-tag>
       <el-input v-model="store.title" class="title" placeholder="作品名称" @change="store.dirty = true" />
     </template>
 
     <div class="tools">
+      <template v-if="auth.route !== 'product-images'">
       <el-tooltip content="选择工具 V"><el-button text class="narrow-hide guest-allow" :class="{ 'tool-on': !store.handMode }" @click="getEditor().setHandMode(false)"><el-icon><Pointer /></el-icon></el-button></el-tooltip>
       <el-tooltip content="抓手工具 H（拖动平移画布）"><el-button text class="guest-allow" :class="{ 'tool-on': store.handMode }" @click="getEditor().setHandMode(!store.handMode)"><el-icon><HandIcon /></el-icon></el-button></el-tooltip>
       <el-tooltip v-if="store.docType === 'flowchart'" :content="store.flowPlaying ? '暂停全图连线动画' : '播放全图连线动画'"><el-button text class="guest-allow" :aria-label="store.flowPlaying ? '暂停全图连线动画' : '播放全图连线动画'" @click="getEditor().setFlowPlaying(!store.flowPlaying)"><el-icon><VideoPause v-if="store.flowPlaying" /><VideoPlay v-else /></el-icon></el-button></el-tooltip>
@@ -127,6 +129,7 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
         </template>
       </el-dropdown>
       <el-tooltip content="放大"><el-button text class="zoom-step guest-allow" @click="getEditor().zoomIn()"><el-icon><ZoomIn /></el-icon></el-button></el-tooltip>
+      </template>
       <el-dropdown trigger="click" @command="(m: any) => store.setThemeMode(m)">
         <el-button text class="guest-allow" :title="'主题：' + THEME_LABEL[store.themeMode]">
           <el-icon><component :is="store.darkMode ? 'Moon' : 'Sunny'" /></el-icon>
@@ -139,10 +142,10 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
           </el-dropdown-menu>
         </template>
       </el-dropdown>
-      <el-tooltip content="画布全屏 F"><el-button text class="guest-allow" @click="store.toggleCanvasFullscreen()"><el-icon><FullScreen /></el-icon></el-button></el-tooltip>
+      <el-tooltip v-if="auth.route !== 'product-images'" content="画布全屏 F"><el-button text class="guest-allow" @click="store.toggleCanvasFullscreen()"><el-icon><FullScreen /></el-icon></el-button></el-tooltip>
     </div>
 
-    <div class="actions">
+    <div v-if="auth.route !== 'product-images'" class="actions">
       <el-button v-if="!auth.loggedIn" type="primary" class="guest-allow" title="游客模式仅可浏览，登录后可使用全部功能" @click="auth.go('login')"><el-icon><User /></el-icon><span class="btn-text">&nbsp;登录 / 注册</span></el-button>
       <span v-if="store.dirty && !store.compact && auth.loggedIn" class="muted unsaved">未保存</span>
       <!-- 游客看不到无法使用的按钮；放映属于“看”，游客也可用 -->
@@ -191,6 +194,10 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
 </template>
 
 <style scoped>
+.workspace-title { display: flex; align-items: center; gap: 16px; padding-left: 18px; border-left: 1px solid var(--border); font-size: 15px; font-weight: 600; color: var(--text); }
+.workspace-title span { color: var(--label); font-size: 12px; font-weight: 400; }
+.topbar.product-mode .tools { justify-content: flex-end; }
+@media (max-width: 640px) { .workspace-title span { display: none; } }
 .topbar {
   display: flex;
   align-items: center;

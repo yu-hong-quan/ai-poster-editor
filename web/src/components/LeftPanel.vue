@@ -31,10 +31,16 @@ async function onLogout() {
 }
 
 function toggle(key: string) {
+  if (auth.route === 'product-images') {
+    auth.go('home')
+    store.showStart = false
+    store.leftTab = key
+    return
+  }
   store.leftTab = store.leftTab === key ? '' : key
 }
 
-/** 工作台独立跳转，保留当前画布；游客登录后返回产品图入口。 */
+/** 在平台内切换产品图工作区，保留当前画布；游客登录后回到该入口。 */
 function openProductStudio() {
   if (auth.loggedIn) auth.go('product-images')
   else {
@@ -56,11 +62,11 @@ watch(
   <aside class="left-panel">
     <nav class="tabs">
       <template v-for="t in store.docDef.tabs" :key="t.key">
-      <div class="tab guest-allow" :class="{ active: store.leftTab === t.key, ai: t.key === 'ai' }" @click="toggle(t.key)">
+      <div class="tab guest-allow" :class="{ active: auth.route !== 'product-images' && store.leftTab === t.key, ai: t.key === 'ai' }" @click="toggle(t.key)">
         <el-icon :size="22"><component :is="t.icon" /></el-icon>
         <span>{{ t.label }}</span>
       </div>
-      <button v-if="t.key === 'ai'" class="tab product-entry guest-allow" title="产品图工作台" aria-label="产品图工作台" @click="openProductStudio">
+      <button v-if="t.key === 'ai'" class="tab product-entry guest-allow" :class="{ active: auth.route === 'product-images' }" :aria-current="auth.route === 'product-images' ? 'page' : undefined" title="产品图工作台" aria-label="产品图工作台" @click="openProductStudio">
         <el-icon :size="22"><Camera /></el-icon><span>产品图</span>
       </button>
       </template>
@@ -73,7 +79,7 @@ watch(
     </nav>
     <UserDialog v-model="showUser" @logout="onLogout" />
     <!-- 切换账号后重新挂载面板，重新加载该账号的模板 / 素材 -->
-    <section v-show="store.leftTab" :key="auth.user?.id ?? 'guest'" class="content scroll-y" :class="{ floating: store.compact }">
+    <section v-show="store.leftTab && auth.route !== 'product-images'" :key="auth.user?.id ?? 'guest'" class="content scroll-y" :class="{ floating: store.compact }">
       <template v-if="store.leftTab === 'ai'">
         <AiBetaPanel v-if="!store.aiEnabled" />
         <AiPanel v-else-if="store.docType === 'poster'" />
