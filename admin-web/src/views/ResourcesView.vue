@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { adminRequest } from '../api/request'
 import type { PageResult } from '../types'
 import type { PosterDoc } from '@platform/core/types'
+import DesignPreview from '../components/DesignPreview.vue'
 
-const DesignPreview = defineAsyncComponent(() => import('../components/DesignPreview.vue'))
+// 用户模板与作品共用同步预览组件，发布后不再补载已经被替换的旧版组件分片。
 const props = defineProps<{ section: 'templates' | 'assets' }>()
 interface Resource { id?: string; url?: string; title?: string; thumbnail?: string; owner: string | null; category?: string; ai?: number; created_at: number; data?: PosterDoc }
 const rows = ref<Resource[]>([])

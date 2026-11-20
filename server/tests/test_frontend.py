@@ -34,6 +34,31 @@ class FrontendTests(unittest.TestCase):
                 self.assertEqual(client.get("/api/admin/auth/me").status_code, 401)
                 self.assertEqual(client.get("/admin/assets/missing.js").status_code, 404)
 
+    def test_entry_and_missing_assets_are_not_cached_but_hashed_assets_are(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dist = root / "admin-web" / "dist"
+            (dist / "assets").mkdir(parents=True)
+            (dist / "index.html").write_text('<script src="/admin/assets/index-abc12345.js"></script>', encoding="utf-8")
+            (dist / "assets" / "index-abc12345.js").write_text("export const current = true", encoding="utf-8")
+            (dist / "icon.svg").write_text("<svg/>", encoding="utf-8")
+            app = FastAPI()
+            mount_frontends(app, root)
+            with TestClient(app) as client:
+                self.assertEqual(client.get("/admin/").headers["cache-control"], "no-store")
+                self.assertEqual(client.get("/admin/index.html").headers["cache-control"], "no-store")
+                response = client.get("/admin/assets/index-abc12345.js")
+                self.assertEqual(response.headers["cache-control"], "public, max-age=31536000, immutable")
+                self.assertEqual(client.get("/admin/icon.svg").headers["cache-control"], "no-cache")
+                response = client.get("/admin/assets/old-version-12345678.js")
+                self.assertEqual(response.status_code, 404)
+                self.assertEqual(response.headers["cache-control"], "no-store")
+                # 入口即使经条件请求返回 304，也不能获得长期缓存策略。
+                first = client.get("/admin/")
+                conditional = client.get("/admin/", headers={"If-None-Match": first.headers["etag"]})
+                self.assertEqual(conditional.status_code, 304)
+                self.assertEqual(conditional.headers["cache-control"], "no-store")
+
     def test_unbuilt_frontends_do_not_prevent_development_startup(self):
         with tempfile.TemporaryDirectory() as directory:
             app = FastAPI()

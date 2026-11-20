@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { adminApi } from '../api/admin'
 import { hasPermission } from '../stores/session'
 import type { Folder, ManagedPoster, ManagedUser, TrashPoster } from '../api/admin'
+import DesignPreview from '../components/DesignPreview.vue'
 
-const DesignPreview = defineAsyncComponent(() => import('../components/DesignPreview.vue'))
+// 预览与页面一同载入，避免长时间打开的页面在发布后首次预览时请求旧版分片。
 const props = defineProps<{ section: 'users' | 'works' }>()
 const view = ref<'users' | 'works' | 'trash'>(props.section === 'users' ? 'users' : 'works')
 const users = ref<ManagedUser[]>([])
