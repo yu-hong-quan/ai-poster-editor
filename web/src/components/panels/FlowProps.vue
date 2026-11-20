@@ -4,6 +4,7 @@ import { getEditor, useEditorStore } from '@/stores/editor'
 import { CONN_STYLES, FLOW_SHAPES } from '@/core/flowShapes'
 import { LABEL_POS_OPTIONS, type ConnData, type LabelPos } from '@/core/flow'
 import FillEditor from '../FillEditor.vue'
+import { normalizeFlowMotion, type FlowMotion } from '@/core/flowMotion'
 
 /** 流程图节点 / 连线 属性 */
 const store = useEditorStore()
@@ -17,6 +18,11 @@ const SIDE_OPTS = [
 ]
 const f = computed(() => (sel.value.flow ?? {}) as Record<string, any>)
 const ed = () => getEditor()
+const motion = computed(() => normalizeFlowMotion(f.value.motion))
+/** 只持久化连线设置，动画逐帧位置由编辑器运行时负责。 */
+function setMotion(patch: Partial<FlowMotion>) {
+  conn({ motion: { ...motion.value, ...patch } })
+}
 
 const ARROWS = [
   { v: 'none', l: '无' },
@@ -149,6 +155,14 @@ const multipleNodes = computed(() => sel.value.count > 1)
       <el-input-number :model-value="f.strokeWidth" :min="1" :max="20" :step="0.5" controls-position="right" style="width: 110px" @change="(v: any) => conn({ strokeWidth: v })" />
       <el-checkbox :model-value="!!f.dashPattern?.length" @change="(v: any) => conn({ dashPattern: v ? [8, 6] : undefined })">虚线</el-checkbox>
     </div>
+    <div class="panel-title mt">流动动画</div>
+    <div class="row"><label>流水</label><el-switch :model-value="motion.enabled" aria-label="启用连线流动动画" @change="(v: any) => setMotion({ enabled: !!v })" /></div>
+    <template v-if="motion.enabled">
+      <div class="row"><label>方向</label><el-radio-group :model-value="motion.direction" @change="(v: any) => setMotion({ direction: v })"><el-radio-button value="forward">正向</el-radio-button><el-radio-button value="reverse">反向</el-radio-button></el-radio-group></div>
+      <div class="row"><label>速度</label><el-select :model-value="motion.speed" aria-label="流动速度" @change="(v: any) => setMotion({ speed: v })"><el-option label="慢" value="slow" /><el-option label="中" value="normal" /><el-option label="快" value="fast" /></el-select></div>
+      <div class="row"><label>流光色</label><el-color-picker :model-value="motion.color" @change="(v: any) => setMotion({ color: v || '#38bdf8' })" /></div>
+      <p class="tip">正向沿起点流向终点。顶部可暂停全图动画；图片、PDF 和 draw.io 导出为静态效果，JSON 保留动画设置。</p>
+    </template>
     <div class="row">
       <label>起点</label>
       <el-select :model-value="f.startArrow" @change="(v: any) => conn({ startArrow: v })">

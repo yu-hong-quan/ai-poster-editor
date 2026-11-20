@@ -1,5 +1,7 @@
 import { Connector } from 'leafer-connector'
-import { DragEvent, Ellipse, PointerEvent, UI, type IUI, type IUIInputData } from 'leafer-editor'
+import { DragEvent, Ellipse, Path, PointerEvent, UI, type IUI, type IUIInputData } from 'leafer-editor'
+import '@leafer-in/animate'
+import { flowMotionTiming, normalizeFlowMotion, type FlowMotion } from './flowMotion'
 import dagre from '@dagrejs/dagre'
 import { FLOW_SHAPE_MAP, CONN_STYLES, type FlowShapeDef } from './flowShapes'
 import type { PosterEditor } from './editor'
@@ -20,6 +22,7 @@ export interface ConnData {
   stroke: string
   strokeWidth: number
   dashPattern?: number[]
+  motion?: FlowMotion
   startArrow: string
   endArrow: string
   label?: string
@@ -165,7 +168,64 @@ export const labelOf = (box: IUI) => (box.children as IUI[] | undefined)?.find((
  * 页面 JSON 载入后由 hydrate() 重建为可交互的 Connector。
  */
 export class FlowManager {
-  constructor(private ed: PosterEditor) {}
+  private motions = new Map<IUI, { overlay: Path; animation: ReturnType<Path['animate']> }>()
+  playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  constructor(private ed: PosterEditor) {
+    document.addEventListener('visibilitychange', this.syncPlayback)
+  }
+
+  /** 页面隐藏时停播，返回后仅恢复用户允许的动画，不改变作品配置。 */
+  private syncPlayback = () => {
+    for (const { animation } of this.motions.values()) {
+      if (this.playing && !document.hidden) animation.play()
+      else animation.pause()
+    }
+  }
+
+  setPlaying(playing: boolean) {
+    this.playing = playing
+    this.syncPlayback()
+  }
+
+  destroy() {
+    document.removeEventListener('visibilitychange', this.syncPlayback)
+    for (const { animation } of this.motions.values()) animation.kill()
+    this.motions.clear()
+  }
+
+  /** 独立虚线覆盖层复用插件真实路径，保留底线、箭头及标签；只序列化业务参数。 */
+  private attachMotion(c: Connector, data: ConnData) {
+    const motion = normalizeFlowMotion(data.motion)
+    if (!motion.enabled) return
+    const wire = (c as any).wire as Path
+    const dash = Math.max(8, data.strokeWidth * 4)
+    const gap = Math.max(8, data.strokeWidth * 3)
+    const overlay = new Path({ path: wire.path, stroke: motion.color, strokeWidth: data.strokeWidth, strokeWidthFixed: wire.strokeWidthFixed, dashPattern: [dash, gap], dashOffset: 0, hittable: false, editable: false, data: { flowMotionOverlay: true } })
+    c.add(overlay, c.children.indexOf(wire) + 1)
+    const { offset, duration } = flowMotionTiming(motion, dash + gap)
+    const animation = overlay.animate({ dashOffset: offset }, { duration, easing: 'linear', loop: true })
+    this.motions.set(c as unknown as IUI, { overlay, animation })
+    this.syncPlayback()
+    const update = (c as any).update.bind(c)
+    ;(c as any).update = () => {
+      const result = update()
+      if (overlay.path !== wire.path) overlay.path = wire.path
+      if (overlay.strokeWidthFixed !== wire.strokeWidthFixed) overlay.strokeWidthFixed = wire.strokeWidthFixed
+      return result
+    }
+    const serialize = c.toJSON.bind(c)
+    c.toJSON = (...args: any[]) => {
+      const json = serialize(...args)
+      if (json.children) json.children = json.children.filter((child: any) => !child.data?.flowMotionOverlay)
+      return json
+    }
+    const destroy = c.destroy.bind(c)
+    c.destroy = () => {
+      animation.kill()
+      this.motions.delete(c as unknown as IUI)
+      destroy()
+    }
+  }
 
   // ---------------------------------------------------------------- 拐点手柄 / 连接点
 
@@ -433,6 +493,7 @@ export class FlowManager {
     // 插件内部的端点手柄只在 point 模式使用，却停在 (0,0) 撑大连线的包围盒（选框从画板左上角开始），
     // 节点模式下不需要，直接移出分组
     for (const h of [(c as any).fromHandle, (c as any).toHandle]) if (h?.parent === c) h.remove()
+    this.attachMotion(c, data)
     return c
   }
 

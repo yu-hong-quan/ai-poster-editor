@@ -89,6 +89,7 @@ export const useEditorStore = defineStore('editor', () => {
   const canvas = ref({ width: 1080, height: 1920, fill: '#ffffff' as any })
   const zoom = ref(1)
   const handMode = ref(false)
+  const flowPlaying = ref(false)
   const canUndo = ref(false)
   const canRedo = ref(false)
   /** 操作记录 */
@@ -151,6 +152,7 @@ export const useEditorStore = defineStore('editor', () => {
     core.on('view', () => {
       zoom.value = core!.zoom
       handMode.value = core!.handMode
+      flowPlaying.value = core!.flow.playing
       connectMode.value = core!.connectMode
       connectFrom.value = !!core!.connectFrom
     })
@@ -764,6 +766,7 @@ export const useEditorStore = defineStore('editor', () => {
     canvas,
     zoom,
     handMode,
+    flowPlaying,
     canUndo,
     canRedo,
     historyEntries,

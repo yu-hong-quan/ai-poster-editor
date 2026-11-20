@@ -111,6 +111,7 @@ const zoomText = () => Math.round(store.zoom * 100) + '%'
     <div class="tools">
       <el-tooltip content="选择工具 V"><el-button text class="narrow-hide guest-allow" :class="{ 'tool-on': !store.handMode }" @click="getEditor().setHandMode(false)"><el-icon><Pointer /></el-icon></el-button></el-tooltip>
       <el-tooltip content="抓手工具 H（拖动平移画布）"><el-button text class="guest-allow" :class="{ 'tool-on': store.handMode }" @click="getEditor().setHandMode(!store.handMode)"><el-icon><HandIcon /></el-icon></el-button></el-tooltip>
+      <el-tooltip v-if="store.docType === 'flowchart'" :content="store.flowPlaying ? '暂停全图连线动画' : '播放全图连线动画'"><el-button text class="guest-allow" :aria-label="store.flowPlaying ? '暂停全图连线动画' : '播放全图连线动画'" @click="getEditor().setFlowPlaying(!store.flowPlaying)"><el-icon><VideoPause v-if="store.flowPlaying" /><VideoPlay v-else /></el-icon></el-button></el-tooltip>
       <el-divider direction="vertical" />
       <el-tooltip content="撤销 Ctrl+Z"><el-button text :disabled="!store.canUndo" @click="getEditor().undo()"><el-icon><RefreshLeft /></el-icon></el-button></el-tooltip>
       <el-tooltip content="重做 Ctrl+Y"><el-button text :disabled="!store.canRedo" @click="getEditor().redo()"><el-icon><RefreshRight /></el-icon></el-button></el-tooltip>

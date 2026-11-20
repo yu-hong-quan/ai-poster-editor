@@ -185,6 +185,7 @@ export class PosterEditor {
   }
 
   destroy() {
+    this.flow.destroy()
     window.removeEventListener('pointerup', this.onPointerUp)
     clearTimeout(this.changeTimer)
     this.app.destroy()
@@ -205,8 +206,18 @@ export class PosterEditor {
   }
 
   private scheduleChange() {
-    clearTimeout(this.changeTimer)
-    this.changeTimer = window.setTimeout(() => this.checkChange(), 220)
+    // 流水动画持续渲染，使用节流而非重置防抖，避免用户修改始终无法进入历史记录。
+    if (this.changeTimer !== undefined) return
+    this.changeTimer = window.setTimeout(() => {
+      this.changeTimer = undefined
+      this.checkChange()
+    }, 220)
+  }
+
+  /** 全图播放状态仅影响预览，不标记作品为修改。 */
+  setFlowPlaying(playing: boolean) {
+    this.flow.setPlaying(playing)
+    this.emit('view')
   }
 
   // ------------------------------------------------------------------ 内置网络字体
