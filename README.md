@@ -230,7 +230,7 @@ npm run dev                         # http://localhost:5173
 |---|---|---|
 | `GRSAI_API_KEY` | 空 | grsai API Key。为空或仍是占位符 `sk-your…` 时视为未配置 |
 | `GRSAI_BASE_URL` | `https://grsai.dakka.com.cn` | 国内节点；海外可用 `https://grsaiapi.com` |
-| `GRSAI_CHAT_MODEL` | `gemini-3-flash` | 文案 / 改写 / 配色 / 版式 / 提示词优化使用的文本模型 |
+| `GRSAI_CHAT_MODEL` | `gemini-3.8-flash` | 文案 / 改写 / 配色 / 版式 / 提示词优化使用的文本模型 |
 | `GRSAI_IMAGE_MODEL` | `nano-banana-2` | 默认图片模型 |
 | `GRSAI_IMAGE_MODELS` | `nano-banana-2,nano-banana-fast,nano-banana-pro,nano-banana-2.1` | 前端下拉可选的图片模型（白名单，后端会校验） |
 | `CORS_ORIGINS` | `http://localhost:5173` | 允许跨域的前端来源，逗号分隔 |

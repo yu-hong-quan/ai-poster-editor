@@ -17,11 +17,12 @@ GRSAI_API_KEY = os.getenv("GRSAI_API_KEY", "").strip()
 if GRSAI_API_KEY.startswith("sk-your"):  # .env.example 里的占位符
     GRSAI_API_KEY = ""
 GRSAI_BASE_URL = os.getenv("GRSAI_BASE_URL", "https://grsai.dakka.com.cn").rstrip("/")
-GRSAI_CHAT_MODEL = os.getenv("GRSAI_CHAT_MODEL", "gemini-3-flash")
+# 文本与图片模型分开配置；未设置环境变量时也提供完整的图片模型白名单。
+GRSAI_CHAT_MODEL = os.getenv("GRSAI_CHAT_MODEL", "gemini-3.8-flash")
 GRSAI_IMAGE_MODEL = os.getenv("GRSAI_IMAGE_MODEL", "nano-banana-2")
 GRSAI_IMAGE_MODELS = [
     m.strip()
-    for m in os.getenv("GRSAI_IMAGE_MODELS", GRSAI_IMAGE_MODEL).split(",")
+    for m in os.getenv("GRSAI_IMAGE_MODELS", "nano-banana-2,nano-banana-fast,nano-banana-pro,nano-banana-2.1").split(",")
     if m.strip()
 ]
 if GRSAI_IMAGE_MODEL not in GRSAI_IMAGE_MODELS:
