@@ -72,7 +72,6 @@ async function importJson(e: Event) {
 }
 
 function onCommand(cmd: string) {
-  if (cmd === 'productImages') auth.go('product-images')
   if (cmd === 'new') onNew()
   if (cmd === 'open') onOpenList()
   if (cmd === 'template') onSaveTemplate()

@@ -38,7 +38,6 @@ const menus = computed<Menu[]>(() => {
       items: [
         { cmd: 'new', label: '新建…', icon: 'DocumentAdd' },
         { cmd: 'open', label: '打开我的作品…', icon: 'FolderOpened' },
-        { cmd: 'productImages', label: 'AI 产品图工作台', icon: 'MagicStick' },
         { cmd: 'save', label: '保存', icon: 'Finished', shortcut: `${mod}S`, divided: true },
         { cmd: 'saveAs', label: '另存为副本', icon: 'CopyDocument' },
         { cmd: 'template', label: '保存为模板…', icon: 'Collection' },

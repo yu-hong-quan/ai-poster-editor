@@ -34,6 +34,15 @@ function toggle(key: string) {
   store.leftTab = store.leftTab === key ? '' : key
 }
 
+/** 工作台独立跳转，保留当前画布；游客登录后返回产品图入口。 */
+function openProductStudio() {
+  if (auth.loggedIn) auth.go('product-images')
+  else {
+    auth.returnTo = '/product-images'
+    auth.go('login')
+  }
+}
+
 // 切换文档类型时，若当前标签在新类型中不存在则切到第二个标签
 watch(
   () => store.docType,
@@ -46,10 +55,15 @@ watch(
 <template>
   <aside class="left-panel">
     <nav class="tabs">
-      <div v-for="t in store.docDef.tabs" :key="t.key" class="tab guest-allow" :class="{ active: store.leftTab === t.key, ai: t.key === 'ai' }" @click="toggle(t.key)">
+      <template v-for="t in store.docDef.tabs" :key="t.key">
+      <div class="tab guest-allow" :class="{ active: store.leftTab === t.key, ai: t.key === 'ai' }" @click="toggle(t.key)">
         <el-icon :size="22"><component :is="t.icon" /></el-icon>
         <span>{{ t.label }}</span>
       </div>
+      <button v-if="t.key === 'ai'" class="tab product-entry guest-allow" title="产品图工作台" aria-label="产品图工作台" @click="openProductStudio">
+        <el-icon :size="22"><Camera /></el-icon><span>产品图</span>
+      </button>
+      </template>
       <!-- 用户入口：已登录显示头像（点击查看资料），未登录显示「登录」 -->
       <div class="user-entry guest-allow" :title="auth.loggedIn ? `${auth.user?.nickname}（点击查看个人信息）` : '登录 / 注册'" @click="openUser">
         <UserAvatar v-if="auth.loggedIn" :src="auth.user?.avatar" :name="auth.user?.nickname" :size="38" />
@@ -141,6 +155,22 @@ watch(
 }
 .tab:hover {
   color: var(--text);
+}
+.product-entry {
+  width: 100%;
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+}
+.product-entry:hover,
+.product-entry:focus-visible {
+  color: var(--primary);
+  background: var(--active-bg);
+}
+.product-entry:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 .tab.active {
   color: var(--primary);
