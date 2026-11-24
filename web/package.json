@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc -b && vite build",
+    "build": "npm run test:flow-routing && vue-tsc -b && vite build",
+    "test:flow-routing": "node --test tests/flow-routing.test.mjs",
     "typecheck": "vue-tsc -b --noEmit",
     "preview": "vite preview"
   },

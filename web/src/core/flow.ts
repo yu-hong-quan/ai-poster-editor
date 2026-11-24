@@ -2,6 +2,7 @@ import { Connector } from 'leafer-connector'
 import { DragEvent, Ellipse, Path, PointerEvent, UI, type IUI, type IUIInputData } from 'leafer-editor'
 import '@leafer-in/animate'
 import { flowMotionTiming, normalizeFlowMotion, type FlowMotion } from './flowMotion'
+import { routeFlowEdges, type EdgeRoute, type RouteEdge } from './flowRouting'
 import dagre from '@dagrejs/dagre'
 import { FLOW_SHAPE_MAP, CONN_STYLES, type FlowShapeDef } from './flowShapes'
 import type { PosterEditor } from './editor'
@@ -34,21 +35,6 @@ export interface ConnData {
 }
 
 export type Side = 'top' | 'bottom' | 'left' | 'right'
-
-/** 正交折线：从起点出发经过拐点 B 到达终点，各段保持水平 / 竖直 */
-function orthoThrough(
-  sl: { x: number; y: number },
-  sp: { x: number; y: number },
-  b: { x: number; y: number },
-  ep: { x: number; y: number },
-  el: { x: number; y: number },
-) {
-  const startHorizontal = Math.abs(sp.y - sl.y) < 0.5
-  const endHorizontal = Math.abs(ep.y - el.y) < 0.5
-  const c1 = startHorizontal ? { x: b.x, y: sp.y } : { x: sp.x, y: b.y }
-  const c2 = endHorizontal ? { x: b.x, y: ep.y } : { x: ep.x, y: b.y }
-  return [sl, sp, c1, b, c2, ep, el]
-}
 
 /** 折线的中点（按长度） */
 function polylineMid(pts: { x: number; y: number }[]) {
@@ -422,19 +408,45 @@ export class FlowManager {
 
   // ---------------------------------------------------------------- 连线
 
+  private routingKey = ''
+  private routingPlan = new Map<string, EdgeRoute>()
+
+  /** 路由只在节点几何或连线关系改变时重算；动画偏移不参与缓存键。 */
+  private routeFor(data: ConnData) {
+    const actualNodes = this.nodes()
+    const byId = new Map(actualNodes.map(n => [n.id!, n]))
+    const nodes = actualNodes.map(n => ({ id: n.id!, shape: (n as any).data?.flow, ...n.getBounds('box', this.frame) }))
+    const keyOf = (d: ConnData) => `${d.from}\0${d.to}`
+    const current = keyOf(data)
+    const entries = this.connectors().map(c => (c as any).data.conn as ConnData).filter(d => keyOf(d) !== current)
+    entries.push(data)
+    const edges: RouteEdge[] = entries.filter(d => d.route === 'orthogonal').map(d => {
+      const from = byId.get(d.from), to = byId.get(d.to)
+      const sides = from && to ? this.sidesFor(from, to, d) : ['right', 'left'] as [Side, Side]
+      return { key: keyOf(d), from: d.from, to: d.to, fromSide: sides[0], toSide: sides[1], bend: d.bend }
+    }).sort((a, b) => a.key.localeCompare(b.key))
+    const key = JSON.stringify([nodes, edges])
+    if (this.routingKey !== key) {
+      this.routingKey = key
+      this.routingPlan = routeFlowEdges(nodes, edges)
+    }
+    return this.routingPlan.get(current)
+  }
+
   private makeConnector(data: ConnData): Connector | null {
     const from = this.nodeById(data.from),
       to = this.nodeById(data.to)
     if (!from || !to || from === to) return null
     const [side1, side2] = this.sidesFor(from, to, data)
+    const route = data.route === 'orthogonal' ? this.routeFor(data) : undefined
     // onDraw 可能在构造函数内首次调用，此时 c 还未赋值，用 holder 间接引用
     const holder: { c?: any } = {}
     const c: Connector = new Connector(this.ed.app as any, {
       from,
       to,
       // 初始出入边：上下关系走 底→顶，左右关系走 右→左（节点移动后动态更新，见下方 update 包装）
-      opt1: { side: side1 },
-      opt2: { side: side2 },
+      opt1: { side: side1, percent: route?.fromPercent ?? .5, ...(route ? { linkPoint: this.frame.getWorldPoint(route.points[0]) } : {}) },
+      opt2: { side: side2, percent: route?.toPercent ?? .5, ...(route ? { linkPoint: this.frame.getWorldPoint(route.points[route.points.length - 1]) } : {}) },
       routeType: data.route,
       stroke: data.stroke,
       strokeWidth: data.strokeWidth,
@@ -442,7 +454,7 @@ export class FlowManager {
       startArrow: data.startArrow as any,
       endArrow: data.endArrow as any,
       cornerRadius: 10,
-      padding: 24,
+      padding: 26,
       margin: 2,
       label: data.label ? { text: data.label, editable: true, style: LABEL_STYLE } : undefined,
       labelOnDoubleClick: true,
@@ -453,9 +465,14 @@ export class FlowManager {
         const conn = (holder.c?.data?.conn ?? data) as ConnData
         let pts = defaultResult.points as { x: number; y: number }[]
         let override: any
-        if (conn.bend && conn.route === 'orthogonal') {
-          pts = orthoThrough(s.linkPoint, s.paddingPoint, this.frame.getWorldPoint(conn.bend), e.paddingPoint, e.linkPoint)
-          override = { points: pts }
+        if (conn.route === 'orthogonal') {
+          const planned = this.routeFor(conn)
+          if (planned) {
+            pts = planned.points.map(p => this.frame.getWorldPoint(p))
+            pts[0] = s.linkPoint
+            pts[pts.length - 1] = e.linkPoint
+            override = { points: pts }
+          }
         }
         if (holder.c) {
           holder.c._route = pts
@@ -483,9 +500,15 @@ export class FlowManager {
     const rawUpdate = (c as any).update.bind(c)
     ;(c as any).update = () => {
       if (from.parent && to.parent) {
-        const [s1, s2] = this.sidesFor(from, to, (c as any).data?.conn)
-        opts.opt1 = { ...(opts.opt1 ?? {}), side: s1 }
-        opts.opt2 = { ...(opts.opt2 ?? {}), side: s2 }
+        const conn = (c as any).data?.conn as ConnData
+        const [s1, s2] = this.sidesFor(from, to, conn)
+        const planned = conn.route === 'orthogonal' ? this.routeFor(conn) : undefined
+        if ((c as any)._routingKey !== this.routingKey) {
+          ;(c as any)._lastKey = null
+          ;(c as any)._routingKey = this.routingKey
+        }
+        opts.opt1 = { ...(opts.opt1 ?? {}), side: s1, percent: planned?.fromPercent ?? .5, linkPoint: planned ? this.frame.getWorldPoint(planned.points[0]) : undefined }
+        opts.opt2 = { ...(opts.opt2 ?? {}), side: s2, percent: planned?.toPercent ?? .5, linkPoint: planned ? this.frame.getWorldPoint(planned.points[planned.points.length - 1]) : undefined }
       }
       return rawUpdate()
     }
