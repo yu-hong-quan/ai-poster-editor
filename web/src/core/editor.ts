@@ -1034,9 +1034,8 @@ export class PosterEditor {
 
   /**
    * 把选中元素编成一个分组（单个元素也可以）。
-   * 不用 editor.group：它会把多选模拟框的世界变换写进分组。连线路径是相对父级的局部坐标，
-   * 多这一层位移/缩放后线会错位，选框被撑到画板原点；解散时 dropTo 把变换抵消，所以又恢复正常。
-   * 分组保持单位变换，只改变父子关系，画面位置不变。
+   * 不用 editor.group：它会把多选模拟框的世界变换（含缩放层）写进分组，连线局部路径会错位。
+   * 分组只带内容左上角的平移：子元素变成相对坐标，拖动时整组平移、选框贴住内容。
    */
   group(name?: string) {
     const list = this.selected.filter((u) => !u.locked)
@@ -1044,9 +1043,19 @@ export class PosterEditor {
     const parent = list[0].parent
     if (!parent) return
     const same = list.filter((u) => u.parent === parent)
+    if (!same.length) return
     const groupName = name || this.nextGroupName()
     const ordered = [...same].sort((a, b) => parent.children.indexOf(a) - parent.children.indexOf(b))
-    const g = new Group({ editable: true, hitChildren: false, name: groupName })
+    // 原点贴内容左上角，避免组停在 (0,0)、内容在远处，拖动时选框虚空一大块
+    let minX = Infinity,
+      minY = Infinity
+    for (const ui of ordered) {
+      const b = ui.getBounds('box', parent)
+      minX = Math.min(minX, b.x)
+      minY = Math.min(minY, b.y)
+    }
+    if (!Number.isFinite(minX) || !Number.isFinite(minY)) return
+    const g = new Group({ editable: true, hitChildren: false, name: groupName, x: minX, y: minY })
     // 组放在最上层那个元素原来的位置，避免成组后整组掉到最底
     parent.add(g, parent.children.indexOf(ordered[ordered.length - 1]))
     this.flushWorld(parent)

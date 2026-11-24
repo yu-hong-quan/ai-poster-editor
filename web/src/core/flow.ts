@@ -372,6 +372,7 @@ export class FlowManager {
   noteStructureChange() {
     for (const c of this.connectors()) {
       ;(c as any)._lastKey = null
+      ;(c as any)._relKey = null
       ;(c as any).update?.()
     }
   }
@@ -537,6 +538,15 @@ export class FlowManager {
       syncWorldChain(to)
       syncWorldChain(c)
       if (from.parent && to.parent) {
+        // 相对连线父级的几何没变 = 整组在平移，本地路径应保持；强行按世界坐标重算会在拖动中错位
+        const parent = c.parent
+        if (parent) {
+          const fb = from.getBounds('box', parent),
+            tb = to.getBounds('box', parent)
+          const relKey = [fb.x, fb.y, fb.width, fb.height, tb.x, tb.y, tb.width, tb.height].map((n) => Math.round(n)).join(',')
+          if ((c as any)._relKey === relKey && (c as any)._lastKey != null && (c as any).wire?.path) return
+          ;(c as any)._relKey = relKey
+        }
         const conn = (c as any).data?.conn as ConnData
         const [s1, s2] = this.sidesFor(from, to, conn)
         const planned = conn.route === 'orthogonal' ? this.routeFor(conn) : undefined
@@ -565,7 +575,8 @@ export class FlowManager {
           maxX = -Infinity,
           maxY = -Infinity
         for (const part of parts) {
-          const b = part.__local
+          // 用布局后的局部盒，避免读到尚未同步的 __local（拖分组时会短暂变成从原点撑开）
+          const b = part.getBounds?.('box', 'local') ?? part.__local
           if (!b || (b.width < 0.5 && b.height < 0.5)) continue
           minX = Math.min(minX, b.x)
           minY = Math.min(minY, b.y)
