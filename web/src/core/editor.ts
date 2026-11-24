@@ -1032,26 +1032,44 @@ export class PosterEditor {
     return name
   }
 
-  /** 把选中元素编成一个分组（单个元素也可以分组，便于整体管理） */
+  /**
+   * 把选中元素编成一个分组（单个元素也可以）。
+   * 不用 editor.group：它会把多选模拟框的世界变换写进分组。连线路径是相对父级的局部坐标，
+   * 多这一层位移/缩放后线会错位，选框被撑到画板原点；解散时 dropTo 把变换抵消，所以又恢复正常。
+   * 分组保持单位变换，只改变父子关系，画面位置不变。
+   */
   group(name?: string) {
     const list = this.selected.filter((u) => !u.locked)
     if (!list.length) return
+    const parent = list[0].parent
+    if (!parent) return
+    const same = list.filter((u) => u.parent === parent)
     const groupName = name || this.nextGroupName()
-    let g: IUI
-    if (list.length === 1) {
-      // Leafer editor.group 需要至少 2 个元素，单个元素手动成组
-      const ui = list[0]
-      const p = ui.parent!
-      g = new Group({ editable: true, name: groupName })
-      p.add(g, p.children.indexOf(ui))
-      ui.dropTo(g)
-      this.app.editor.select(g)
-    } else {
-      g = this.app.editor.group(new Group({ editable: true, name: groupName }))
-    }
+    const ordered = [...same].sort((a, b) => parent.children.indexOf(a) - parent.children.indexOf(b))
+    const g = new Group({ editable: true, hitChildren: false, name: groupName })
+    // 组放在最上层那个元素原来的位置，避免成组后整组掉到最底
+    parent.add(g, parent.children.indexOf(ordered[ordered.length - 1]))
+    this.flushWorld(parent)
+    this.flushWorld(g)
+    for (const ui of ordered) ui.dropTo(g)
+    this.refreshAfterReparent(g)
     this.commit(`成组 ${groupName}`)
     this.emit('change')
     return g
+  }
+
+  /** dropTo 依赖双方当前的世界矩阵，新建分组还没排过版时要先补一次 */
+  private flushWorld(ui: IUI) {
+    const n = ui as any
+    n.__updateLocalMatrix?.()
+    n.__updateWorldMatrix?.()
+  }
+
+  /** 换父级后重算连线并刷新布局，再更新选中（选框要用新的包围盒） */
+  private refreshAfterReparent(select?: IUI | IUI[]) {
+    this.flow.noteStructureChange()
+    this.app.tree.updateLayout()
+    if (select) this.app.editor.select(select as any)
   }
 
   /** 解散选中的分组（多选时解散其中所有分组），子元素保持原位并被选中 */
@@ -1070,7 +1088,7 @@ export class PosterEditor {
       }
       g.destroy()
     }
-    this.app.editor.select(released)
+    this.refreshAfterReparent(released)
     this.commit('解散分组')
     this.emit('change')
   }
@@ -1091,6 +1109,7 @@ export class PosterEditor {
       }
     }
     this.app.editor.cancel()
+    this.refreshAfterReparent()
     this.commit('解散全部分组')
     this.emit('change')
   }
@@ -1107,7 +1126,7 @@ export class PosterEditor {
       if (!g.children.length) g.destroy()
     }
     this.closeOpenedGroups()
-    this.app.editor.select(list)
+    this.refreshAfterReparent(list)
     this.commit('移出分组')
     this.emit('change')
   }
@@ -1120,6 +1139,7 @@ export class PosterEditor {
     const old = ui.parent
     ui.dropTo(g)
     if (old && old !== this.frame && isGroupTag(old.tag) && !old.children.length) old.destroy()
+    this.refreshAfterReparent()
     this.commit('移入分组')
     this.emit('change')
   }

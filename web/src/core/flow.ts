@@ -61,6 +61,20 @@ export interface FlowNodeStyle {
 
 const newId = (p: string) => `${p}_${Math.random().toString(36).slice(2, 9)}`
 
+/**
+ * 从根到当前元素刷新局部矩阵和世界矩阵。
+ * 连线在 update 里立刻把世界坐标换成本地路径；父级（尤其是刚成组的分组）矩阵还是旧的时，线会飞走或选框被撑到画板原点。
+ */
+function syncWorldChain(ui?: IUI | null) {
+  if (!ui) return
+  const chain: any[] = []
+  for (let p: any = ui; p; p = p.parent) chain.push(p)
+  for (let i = chain.length - 1; i >= 0; i--) {
+    chain[i].__updateLocalMatrix?.()
+    chain[i].__updateWorldMatrix?.()
+  }
+}
+
 export const isFlowNode = (ui?: IUI | null): boolean => !!ui && ui.tag === 'Box' && !!(ui as any).data?.flow
 export const isConnector = (ui?: IUI | null): boolean => !!ui && !!(ui as any).data?.conn
 
@@ -338,8 +352,28 @@ export class FlowManager {
     return out
   }
 
+  /** 含分组内部的连线。成组后连线不再是画板的直接子元素，只扫顶层会让走线和刷新全部失效。 */
   connectors(): IUI[] {
-    return (this.frame.children as IUI[]).filter(isConnector)
+    const out: IUI[] = []
+    const walk = (list: IUI[]) => {
+      for (const u of list) {
+        if (isConnector(u)) out.push(u)
+        else if (u.children?.length) walk(u.children as IUI[])
+      }
+    }
+    walk(this.frame.children as IUI[])
+    return out
+  }
+
+  /**
+   * 元素刚换过父级（成组 / 解散 / 移入移出）后调用。
+   * 连线路径按上一次父级的局部坐标缓存，不重算就会在新变换下错位；解散再 dropTo 回去才看起来正常。
+   */
+  noteStructureChange() {
+    for (const c of this.connectors()) {
+      ;(c as any)._lastKey = null
+      ;(c as any).update?.()
+    }
   }
 
   nodeById(id: string) {
@@ -498,8 +532,10 @@ export class FlowManager {
     const opts = (c as any).options
     const rawUpdate = (c as any).update.bind(c)
     ;(c as any).update = () => {
-      ;(this.frame as any).__updateWorldMatrix?.()
-      ;(c as any).syncWorldMatrices?.()
+      // 节点和连线可能都在分组里，只刷新画板矩阵不够，分组自己的平移/缩放会漏掉
+      syncWorldChain(from)
+      syncWorldChain(to)
+      syncWorldChain(c)
       if (from.parent && to.parent) {
         const conn = (c as any).data?.conn as ConnData
         const [s1, s2] = this.sidesFor(from, to, conn)
@@ -516,6 +552,33 @@ export class FlowManager {
     // 插件内部的端点手柄只在 point 模式使用，却停在 (0,0) 撑大连线的包围盒（选框从画板左上角开始），
     // 节点模式下不需要，直接移出分组
     for (const h of [(c as any).fromHandle, (c as any).toHandle]) if (h?.parent === c) h.remove()
+    // 成组后分组选框是子元素包围盒的并集。残留在原点的手柄 / 空路径会把整组选框拉满画板，解散后各连线自己的选框又正常。
+    const rawBox = (c as any).__updateBoxBounds?.bind(c)
+    if (rawBox) {
+      ;(c as any).__updateBoxBounds = (second?: boolean) => {
+        rawBox(second)
+        const box = (c as any).__layout?.boxBounds
+        if (!box) return
+        const parts = [(c as any).wire, (c as any)._labelManager?.label].filter(Boolean)
+        let minX = Infinity,
+          minY = Infinity,
+          maxX = -Infinity,
+          maxY = -Infinity
+        for (const part of parts) {
+          const b = part.__local
+          if (!b || (b.width < 0.5 && b.height < 0.5)) continue
+          minX = Math.min(minX, b.x)
+          minY = Math.min(minY, b.y)
+          maxX = Math.max(maxX, b.x + b.width)
+          maxY = Math.max(maxY, b.y + b.height)
+        }
+        if (minX === Infinity) return
+        box.x = minX
+        box.y = minY
+        box.width = Math.max(0.1, maxX - minX)
+        box.height = Math.max(0.1, maxY - minY)
+      }
+    }
     this.attachMotion(c, data)
     const serialize = c.toJSON.bind(c)
     c.toJSON = (...args: any[]) => stableConnectorSnapshot(serialize(...args))
@@ -542,23 +605,33 @@ export class FlowManager {
   rebuildConnectors() {
     const sel = this.ed.selected
     for (const c of this.connectors()) {
-      const idx = this.frame.children.indexOf(c)
+      const parent = c.parent
+      if (!parent) continue
+      const idx = parent.children.indexOf(c)
       const n = this.makeConnector((c as any).data.conn)
       c.destroy()
-      if (n) this.frame.add(n, idx)
+      // 连线在分组里时要放回原分组，不能一律挂回画板
+      if (n) parent.add(n, Math.max(0, idx))
     }
     if (sel.some(isConnector)) this.ed.app.editor.cancel()
   }
 
-  /** 页面 JSON 载入后，把静态的连线数据重建为可交互的 Connector */
+  /** 页面 JSON 载入后，把静态的连线数据重建为可交互的 Connector（含分组内的连线） */
   hydrate() {
-    const children = this.frame.children as IUI[]
-    for (const old of [...children]) {
-      if (!isConnector(old) || old instanceof Connector) continue
-      const idx = children.indexOf(old)
+    const pending: { old: IUI; parent: IUI; idx: number }[] = []
+    const walk = (list: IUI[]) => {
+      for (const old of [...list]) {
+        // 已是运行时连线的不要再往下走，否则会扫到导线和手柄
+        if (isConnector(old)) {
+          if (!(old instanceof Connector)) pending.push({ old, parent: old.parent as IUI, idx: list.indexOf(old) })
+        } else if (old.children?.length) walk(old.children as IUI[])
+      }
+    }
+    walk(this.frame.children as IUI[])
+    for (const { old, parent, idx } of pending) {
       const c = this.makeConnector((old as any).data.conn)
       old.destroy()
-      if (c) this.frame.add(c, idx)
+      if (c && parent) parent.add(c, idx)
     }
     requestAnimationFrame(() => this.refreshConnectors())
   }
