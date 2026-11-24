@@ -5,7 +5,7 @@ import test from 'node:test'
 import ts from 'typescript'
 const source = readFileSync(new URL('../src/core/flowRouting.ts', import.meta.url), 'utf8')
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } })
-const { routeFlowEdges } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
+const { routeFlowEdges, stableConnectorSnapshot } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
 const box = (id, x, y) => ({ id, x, y, width: 150, height: 80 })
 const edge = (key, from, to, fromSide = 'right', toSide = 'left', extra = {}) => ({ key, from, to, fromSide, toSide, ...extra })
 function overlap(a, b) {
@@ -56,4 +56,24 @@ test('输入顺序变化不改变结果，手动拐点仍位于路径上',()=>{
   assert.deepEqual([...normal],[...reversed])
   const points=normal.get('ab').points
   assert(points.some((p,i)=>{const q=points[i+1];return q && ((p.y===40&&q.y===40&&330>=Math.min(p.x,q.x)&&330<=Math.max(p.x,q.x))||(p.x===330&&q.x===330&&40>=Math.min(p.y,q.y)&&40<=Math.max(p.y,q.y)))}))
+})
+test('平移缩放造成的浮点噪声不能使等价通道跳线',()=>{
+  const nodes=[box('a',60,180),box('b',430,60),box('c',430,300),box('d',820,180)]
+  const edges=[edge('ab','a','b'),edge('ac','a','c'),edge('bd','b','d'),edge('cd','c','d')]
+  const baseline=[...routeFlowEdges(nodes,edges)]
+  for(const epsilon of [1e-12,1e-10,1e-8,1e-6]) {
+    const drift=nodes.map((n,i)=>({...n,x:n.x+(i%2?epsilon:-epsilon),y:n.y+(i%2?-epsilon:epsilon),width:n.width+epsilon}))
+    assert.deepEqual([...routeFlowEdges(drift,edges)],baseline)
+  }
+})
+test('派生路径和标签坐标去除噪声，不改动用户文案及连线参数',()=>{
+  const data={conn:{strokeWidth:2.12345678,bend:{x:31.12345678,y:40}}}
+  const source={x:1e-12,path:[1,30.00000000001,40,2,80,40],children:[{x:50.00000000001,y:60.00000000001,text:'1e-12 订单金额 2.12345678'}],data}
+  const snapshot=stableConnectorSnapshot(source)
+  assert.equal(snapshot.x,0)
+  assert.deepEqual(snapshot.path,[1,30,40,2,80,40])
+  assert.equal(snapshot.children[0].x,50)
+  assert.equal(snapshot.children[0].text,'1e-12 订单金额 2.12345678')
+  assert.deepEqual(snapshot.data,data)
+  assert.equal(stableConnectorSnapshot({path:'M 30.00000000001 40 L 80 40'}).path,'M 30 40 L 80 40')
 })

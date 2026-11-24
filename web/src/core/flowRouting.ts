@@ -9,6 +9,23 @@ const GAP = 18
 const PAD = 26
 const same = (a: number, b: number) => Math.abs(a - b) < .1
 
+/** 世界坐标往返有浮点噪声；统一到万分之一画板像素，避免等价候选路径因平移而换序。 */
+export const routingCoordinate = (value: number) => Math.round(value * 10000) / 10000 || 0
+
+/** 路由缓存只依赖画板几何，不携带视口矩阵或 Bounds 的其他运行时字段。 */
+export function routingBounds(value: { x: number; y: number; width: number; height: number }) {
+  return { x: routingCoordinate(value.x), y: routingCoordinate(value.y), width: routingCoordinate(value.width), height: routingCoordinate(value.height) }
+}
+
+/** 连接线和标签的派生几何排除坐标往返噪声，数据参数不做舍入，防止平移污染撤销/草稿。 */
+export function stableConnectorSnapshot(value: Record<string, any>): Record<string, any> {
+  for (const key of ['x', 'y', 'width', 'height']) if (typeof value[key] === 'number') value[key] = routingCoordinate(value[key])
+  if (Array.isArray(value.path)) value.path = value.path.map((n: unknown) => typeof n === 'number' ? routingCoordinate(n) : n)
+  else if (typeof value.path === 'string') value.path = value.path.replace(/-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi, (n: string) => String(routingCoordinate(Number(n))))
+  if (Array.isArray(value.children)) value.children.forEach(stableConnectorSnapshot)
+  return value
+}
+
 /** 去重和压缩同方向共线点，保留折返，供插件生成圆角而不改变实际连接关系。 */
 export function simplifyRoute(points: RoutePoint[]): RoutePoint[] {
   const result: RoutePoint[] = []
@@ -65,6 +82,8 @@ function segmentPenalty(a: RoutePoint, b: RoutePoint, c: RoutePoint, d: RoutePoi
 
 /** 输入按稳定的边键排序，相同作品重载/撤销不会因渲染顺序不同而跳线。 */
 export function routeFlowEdges(nodes: RouteNode[], edges: RouteEdge[]): Map<string, EdgeRoute> {
+  nodes = nodes.map(n => ({ ...n, ...routingBounds(n) }))
+  edges = edges.map(e => e.bend ? { ...e, bend: { x: routingCoordinate(e.bend.x), y: routingCoordinate(e.bend.y) } } : e)
   const byId = new Map(nodes.map(n => [n.id, n]))
   const ports = new Map<string, { edge: RouteEdge; end: 'from' | 'to'; other: RouteNode }[]>()
   for (const edge of edges) for (const end of ['from', 'to'] as const) {

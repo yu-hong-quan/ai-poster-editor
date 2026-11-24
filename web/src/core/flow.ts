@@ -2,7 +2,7 @@ import { Connector } from 'leafer-connector'
 import { DragEvent, Ellipse, Path, PointerEvent, UI, type IUI, type IUIInputData } from 'leafer-editor'
 import '@leafer-in/animate'
 import { flowMotionTiming, normalizeFlowMotion, type FlowMotion } from './flowMotion'
-import { routeFlowEdges, type EdgeRoute, type RouteEdge } from './flowRouting'
+import { routeFlowEdges, routingBounds, stableConnectorSnapshot, type EdgeRoute, type RouteEdge } from './flowRouting'
 import dagre from '@dagrejs/dagre'
 import { FLOW_SHAPE_MAP, CONN_STYLES, type FlowShapeDef } from './flowShapes'
 import type { PosterEditor } from './editor'
@@ -415,7 +415,7 @@ export class FlowManager {
   private routeFor(data: ConnData) {
     const actualNodes = this.nodes()
     const byId = new Map(actualNodes.map(n => [n.id!, n]))
-    const nodes = actualNodes.map(n => ({ id: n.id!, shape: (n as any).data?.flow, ...n.getBounds('box', this.frame) }))
+    const nodes = actualNodes.map(n => ({ id: n.id!, shape: (n as any).data?.flow, ...routingBounds(n.getBounds('box', this.frame)) }))
     const keyOf = (d: ConnData) => `${d.from}\0${d.to}`
     const current = keyOf(data)
     const entries = this.connectors().map(c => (c as any).data.conn as ConnData).filter(d => keyOf(d) !== current)
@@ -461,7 +461,7 @@ export class FlowManager {
       updateMode: 'render',
       renderThrottleMs: 16,
       // 记录最终走线（world 坐标），有手动拐点时让正交连线经过拐点
-      onDraw: ({ s, e, defaultResult }: any) => {
+      onDraw: ({ defaultResult }: any) => {
         const conn = (holder.c?.data?.conn ?? data) as ConnData
         let pts = defaultResult.points as { x: number; y: number }[]
         let override: any
@@ -469,8 +469,7 @@ export class FlowManager {
           const planned = this.routeFor(conn)
           if (planned) {
             pts = planned.points.map(p => this.frame.getWorldPoint(p))
-            pts[0] = s.linkPoint
-            pts[pts.length - 1] = e.linkPoint
+            // 端口也以画板规划为准；s/e 可能来自平移前的世界矩阵，混用会让线头短暂漂移。
             override = { points: pts }
           }
         }
@@ -499,6 +498,8 @@ export class FlowManager {
     const opts = (c as any).options
     const rawUpdate = (c as any).update.bind(c)
     ;(c as any).update = () => {
+      ;(this.frame as any).__updateWorldMatrix?.()
+      ;(c as any).syncWorldMatrices?.()
       if (from.parent && to.parent) {
         const conn = (c as any).data?.conn as ConnData
         const [s1, s2] = this.sidesFor(from, to, conn)
@@ -516,6 +517,8 @@ export class FlowManager {
     // 节点模式下不需要，直接移出分组
     for (const h of [(c as any).fromHandle, (c as any).toHandle]) if (h?.parent === c) h.remove()
     this.attachMotion(c, data)
+    const serialize = c.toJSON.bind(c)
+    c.toJSON = (...args: any[]) => stableConnectorSnapshot(serialize(...args))
     return c
   }
 
@@ -525,8 +528,8 @@ export class FlowManager {
   }
 
   private autoSides(from: IUI, to: IUI): [Side, Side] {
-    const a = from.getBounds('box', this.frame),
-      b = to.getBounds('box', this.frame)
+    const a = routingBounds(from.getBounds('box', this.frame)),
+      b = routingBounds(to.getBounds('box', this.frame))
     const dx = b.x + b.width / 2 - (a.x + a.width / 2)
     const dy = b.y + b.height / 2 - (a.y + a.height / 2)
     // 竖向间距明显大于横向时按上下连接（同一行的节点按左右连接）
