@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>精馏工段拖动回归</title>
+<style>body{margin:0;font-family:Microsoft YaHei;background:#f3f4f7}header{padding:12px;display:flex;gap:12px}#canvas{height:72vh;background:white}#report{white-space:pre-wrap;padding:12px}</style></head>
+<body><header><button id="reset">重置精馏工段并全选</button><button id="group">编成分组</button><button id="ungroup">解散分组</button><button id="check">检查实际线头</button><button id="run">运行拖动回归</button></header><div id="canvas"></div><pre id="report">准备中</pre>
+<script type="module">
+// 开发验证页使用真实编辑器移动事件，检查渲染出来的导线路径，而不是可能过期的 _route 缓存。
+import {createPinia,setActivePinia} from 'pinia';
+import {useEditorStore,getEditor} from '/src/stores/editor';
+import {FLOW_EXAMPLES} from '/src/core/flowExamples';
+setActivePinia(createPinia());const store=useEditorStore();await store.init(document.querySelector('#canvas'));await store.startWith('flowchart',{width:2400,height:1100});const ed=getEditor();
+const wait=ms=>new Promise(r=>setTimeout(r,ms));const report=document.querySelector('#report');
+async function reset(){await store.startWith('flowchart',{width:2400,height:1100});ed.app.editor.cancel();ed.flow.buildFromSpec(FLOW_EXAMPLES.find(e=>e.name==='精馏工段').spec,{replace:true});ed.zoomFit();await wait(500);ed.selectAll();check()}
+function check(){const errors=[];for(const c of ed.flow.connectors()){const route=ed.flow.routeFor(c.data.conn);const nums=c.wire.getPathString().match(/-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi)?.map(Number);if(!nums?.length)throw Error('导线路径为空');for(const [i,p]of [[0,route.points[0]],[nums.length-2,route.points.at(-1)]]){const actual=ed.frame.getInnerPoint(c.getWorldPoint({x:nums[i],y:nums[i+1]}));const distance=Math.hypot(actual.x-p.x,actual.y-p.y);if(distance>.1)errors.push({edge:c.data.conn.from+' → '+c.data.conn.to,error:Math.round(distance*100)/100})}}report.textContent=errors.length?'FAIL '+JSON.stringify(errors):'PASS：全部 7 条实际导线的两端均贴合节点';return errors}
+document.querySelector('#reset').onclick=reset;document.querySelector('#group').onclick=()=>{ed.group();setTimeout(check,500)};document.querySelector('#ungroup').onclick=()=>{ed.ungroup();setTimeout(check,500)};document.querySelector('#check').onclick=check;
+// 程序化回归补充连续移动，鼠标拖动仍通过上方画布手动验证。
+document.querySelector('#run').onclick=async()=>{try{await reset();const logs=[];for(const mode of ['多选','分组']){if(mode==='分组')ed.group();for(const delta of [{x:120,y:60},{x:-80,y:30},{x:25,y:-50}]){const first=ed.flow.nodes()[0];const old=first.getBounds('box',ed.frame).x;ed.app.editor.move(delta.x,delta.y);await wait(150);if(Math.abs(first.getBounds('box',ed.frame).x-old)<1)throw Error(mode+'未实际移动');if(check().length)throw Error(mode+'拖动中连线脱开');ed.flow.afterTransform();await wait(250);if(check().length)throw Error(mode+'松手后连线脱开')}logs.push('PASS：'+mode+'连续移动时及松手后实际线头贴合')}ed.loadPage(ed.getPageJson());await wait(600);if(check().length)throw Error('分组重载后连线脱开');logs.push('PASS：分组保存重载后线头贴合');ed.app.editor.select(ed.frame.children.filter(n=>n.tag==='Group'));ed.ungroup();await wait(300);if(check().length)throw Error('解散后连线脱开');logs.push('PASS：解散后线头贴合');ed.app.editor.select(ed.flow.nodes()[0]);ed.app.editor.move(35,20);await wait(200);ed.flow.afterTransform();await wait(200);if(check().length)throw Error('单节点移动后连线脱开');logs.push('PASS：单节点移动后线头贴合');report.textContent=logs.join('\n')}catch(e){report.textContent+='\nFAIL：'+e.message}};
+await reset();
+</script></body></html>

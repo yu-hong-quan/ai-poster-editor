@@ -150,7 +150,7 @@ export class PosterEditor {
     this.snapper.mount()
 
     this.app.editor.on(EditorEvent.SELECT, () => this.emit('select'))
-    // 拖过分组 / 多选后记下，松手再对齐连线缓存（拖动中不能重算，否则 lockLayout 下会跑偏）
+    // 记录节点变换，松手后再按稳定布局校验连线，不能假定多选中的导线已同步平移。
     this.app.editor.on(EditorMoveEvent.MOVE, () => {
       this.movedSelection = true
     })
@@ -202,7 +202,7 @@ export class PosterEditor {
     this.snapper.clear()
     if (!this.movedSelection) return
     this.movedSelection = false
-    // 等 Leafer 解除 lockLayout、清掉 dragging 后再对齐，避免仍走冻结分支
+    // 等 Leafer 解除 lockLayout 后再重算，避免把拖动中的临时矩阵写进最终路径。
     requestAnimationFrame(() => this.flow.afterTransform())
   }
 

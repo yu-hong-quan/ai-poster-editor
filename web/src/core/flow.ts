@@ -75,15 +75,6 @@ function syncWorldChain(ui?: IUI | null) {
   }
 }
 
-/** ui 是否就是 movers 之一，或在其中某个之下（拖分组时整棵子树一起动） */
-function coveredByMovers(ui: IUI, movers: IUI[]) {
-  for (const m of movers) {
-    if (ui === m) return true
-    for (let p = ui.parent; p; p = p.parent) if (p === m) return true
-  }
-  return false
-}
-
 /**
  * 两端节点与连线相对同一父级的几何指纹。
  * 优先读 x/y/宽高，避免拖分组时 getBounds 在 lockLayout 下读到半新半旧矩阵。
@@ -420,14 +411,14 @@ export class FlowManager {
 
   /**
    * 拖分组 / 多选平移结束后调用。
-   * 整组平移同样只更新缓存；只有相对关系变了才重算。
+   * 多选里的连线可能因 moveable:false 留在原位，不能只凭端点与连线同父级就接管缓存。
+   * 等布局稳定后按真实节点位置重算，兼容只移动节点和连线本身也已平移的两种情况。
    */
   afterTransform() {
+    this.ed.app.tree.updateLayout()
     for (const c of this.connectors()) {
-      const from = (c as any).fromNode as IUI | null | undefined
-      const to = (c as any).toNode as IUI | null | undefined
-      if (this.adoptConnectorCache(c, from, to)) continue
       ;(c as any)._lastKey = null
+      ;(c as any)._relKey = null
       ;(c as any).update?.()
     }
   }
@@ -459,15 +450,6 @@ export class FlowManager {
       ;(c as any)._routingKey = this.routingKey
     }
     return true
-  }
-
-  /** 当前编辑器正在拖的对象是否同时带着这条连线的两端（整组平移，本地路径不该重算） */
-  private isRigidDrag(c: IUI, from: IUI, to: IUI) {
-    const ed = this.ed.app.editor as any
-    if (!ed?.dragging && !ed?.moving) return false
-    const movers = ed.list as IUI[] | undefined
-    if (!movers?.length) return false
-    return coveredByMovers(c, movers) && coveredByMovers(from, movers) && coveredByMovers(to, movers)
   }
 
   nodeById(id: string) {
@@ -603,6 +585,8 @@ export class FlowManager {
         }
         if (holder.c) {
           holder.c._route = pts
+          // 本地折点随父级一起移动；视图变换只换算世界坐标缓存，不需要重选走线通道。
+          holder.c._routeInner = pts.map(p => holder.c.getInnerPoint(p))
           if (this.bendTarget === holder.c) queueMicrotask(() => this.updateBendHandle())
         }
         return override
@@ -628,8 +612,7 @@ export class FlowManager {
     ;(c as any).update = () => {
       // 成组过程中排版/渲染会抢先 update；有现成路径就先不动，等 adoptConnectorCache 只同步缓存
       if (this.structureEditing && (c as any).wire?.path && !(c as any)._allowUpdate) return
-      // 拖整组时 Leafer 会 lockLayout，世界矩阵半新半旧；若仍按 worldBoxBounds 重算，线会当场跑偏
-      if (this.isRigidDrag(c, from, to) && (c as any).wire?.path) return
+      // 多选不代表连线也实际移动：自身禁用移动的连线仍要跟随端点，不能按选中列表冻结路径。
       // 节点和连线可能都在分组里，只刷新画板矩阵不够，分组自己的平移/缩放会漏掉
       syncWorldChain(from)
       syncWorldChain(to)
@@ -639,7 +622,11 @@ export class FlowManager {
         const parent = c.parent
         if (parent && (c as any).wire?.path) {
           const relKey = relativeGeomKey(from, to, parent)
-          if ((c as any)._relKey === relKey && (c as any)._lastKey != null) return
+          if ((c as any)._relKey === relKey && (c as any)._lastKey != null) {
+            const points = (c as any)._routeInner as { x: number; y: number }[] | undefined
+            if (points) (c as any)._route = points.map(p => c.getWorldPoint(p))
+            return
+          }
           ;(c as any)._relKey = relKey
         }
         const conn = (c as any).data?.conn as ConnData
@@ -652,7 +639,16 @@ export class FlowManager {
         opts.opt1 = { ...(opts.opt1 ?? {}), side: s1, percent: planned?.fromPercent ?? .5, linkPoint: planned ? this.frame.getWorldPoint(planned.points[0]) : undefined }
         opts.opt2 = { ...(opts.opt2 ?? {}), side: s2, percent: planned?.toPercent ?? .5, linkPoint: planned ? this.frame.getWorldPoint(planned.points[planned.points.length - 1]) : undefined }
       }
-      return rawUpdate()
+      // 插件把 getLocalPoint 的结果写进自身子路径，但 Leafer 的 local 指父级坐标。
+      // 多选移动会给 Connector 写入 x/y，此时必须转为自身 inner 坐标，否则会叠加第二次位移。
+      // 只在插件计算期间适配，保留编辑器其他操作所依赖的标准 getLocalPoint 语义。
+      const getLocalPoint = c.getLocalPoint
+      c.getLocalPoint = c.getInnerPoint
+      try {
+        return rawUpdate()
+      } finally {
+        c.getLocalPoint = getLocalPoint
+      }
     }
     // 插件内部的端点手柄只在 point 模式使用，却停在 (0,0) 撑大连线的包围盒（选框从画板左上角开始），
     // 节点模式下不需要，直接移出分组
@@ -739,7 +735,8 @@ export class FlowManager {
       old.destroy()
       if (c && parent) parent.add(c, idx)
     }
-    requestAnimationFrame(() => this.refreshConnectors())
+    // 构造时尚未放回保存的父级；挂载后清掉两层缓存，按分组真实矩阵重算。
+    requestAnimationFrame(() => this.afterTransform())
   }
 
   /** 强制所有连线重新计算路径 */
