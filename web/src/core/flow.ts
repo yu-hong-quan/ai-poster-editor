@@ -388,24 +388,14 @@ export class FlowManager {
     return out
   }
 
-  /**
-   * 元素刚换过父级（成组 / 解散 / 移入移出）后调用。
-   * dropTo 已保持世界位置：连线与两端若仍在同一父级下，只同步缓存键，禁止按半新矩阵重算（否则一点击成组线就跑偏）。
-   * 仅当端点拆散到不同父级时才真正重算路径。
-   */
+  /** 换父级并完成布局后，用新坐标系同步重算导线、文字和拐点，避免沿用旧分组中的路径。 */
   noteStructureChange() {
-    for (const c of this.connectors()) {
-      const from = (c as any).fromNode as IUI | null | undefined
-      const to = (c as any).toNode as IUI | null | undefined
-      if (this.adoptConnectorCache(c, from, to)) continue
-      ;(c as any)._lastKey = null
-      ;(c as any)._relKey = null
-      ;(c as any)._allowUpdate = true
-      try {
-        ;(c as any).update?.()
-      } finally {
-        ;(c as any)._allowUpdate = false
-      }
+    const wasEditing = this.structureEditing
+    this.structureEditing = false
+    try {
+      this.rerouteConnectors()
+    } finally {
+      this.structureEditing = wasEditing
     }
   }
 
@@ -416,40 +406,15 @@ export class FlowManager {
    */
   afterTransform() {
     this.ed.app.tree.updateLayout()
+    this.rerouteConnectors()
+  }
+
+  private rerouteConnectors() {
     for (const c of this.connectors()) {
       ;(c as any)._lastKey = null
       ;(c as any)._relKey = null
       ;(c as any).update?.()
     }
-  }
-
-  /**
-   * dropTo / 整组平移后：世界外观已正确，把插件的世界缓存键对齐到当前位置，避免下一帧误判“节点动了”而重算。
-   * @returns 是否已接管（true 则调用方不要再 update）
-   */
-  private adoptConnectorCache(c: IUI, from?: IUI | null, to?: IUI | null) {
-    if (!from || !to || !c.parent) return false
-    if (from.parent !== c.parent || to.parent !== c.parent) return false
-    if (!(c as any).wire?.path) return false
-    syncWorldChain(from)
-    syncWorldChain(to)
-    syncWorldChain(c)
-    const opt = (c as any).options
-    const fb = from.worldBoxBounds
-    const tb = to.worldBoxBounds
-    if (!opt || !fb || !tb) return false
-    // 与 leafer-connector makeNodeKey 格式一致，否则下一帧仍会当成缓存失效
-    ;(c as any)._lastKey =
-      `${fb.x.toFixed(1)},${fb.y.toFixed(1)},${fb.width.toFixed(1)},${fb.height.toFixed(1)}|` +
-      `${tb.x.toFixed(1)},${tb.y.toFixed(1)},${tb.width.toFixed(1)},${tb.height.toFixed(1)}|` +
-      `${opt.routeType}|${opt.padding}|${opt.margin}|${opt.cornerRadius}|${opt.scaleMode}`
-    ;(c as any)._relKey = relativeGeomKey(from, to, c.parent)
-    const conn = (c as any).data?.conn as ConnData | undefined
-    if (conn) {
-      this.routeFor(conn)
-      ;(c as any)._routingKey = this.routingKey
-    }
-    return true
   }
 
   nodeById(id: string) {
@@ -610,8 +575,8 @@ export class FlowManager {
     const opts = (c as any).options
     const rawUpdate = (c as any).update.bind(c)
     ;(c as any).update = () => {
-      // 成组过程中排版/渲染会抢先 update；有现成路径就先不动，等 adoptConnectorCache 只同步缓存
-      if (this.structureEditing && (c as any).wire?.path && !(c as any)._allowUpdate) return
+      // 换父级途中矩阵可能只更新了一部分，等布局完成后统一重算。
+      if (this.structureEditing) return
       // 多选不代表连线也实际移动：自身禁用移动的连线仍要跟随端点，不能按选中列表冻结路径。
       // 节点和连线可能都在分组里，只刷新画板矩阵不够，分组自己的平移/缩放会漏掉
       syncWorldChain(from)

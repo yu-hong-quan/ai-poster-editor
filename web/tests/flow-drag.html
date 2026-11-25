@@ -14,5 +14,48 @@ function check(){const errors=[];for(const c of ed.flow.connectors()){const rout
 document.querySelector('#reset').onclick=reset;document.querySelector('#group').onclick=()=>{ed.group();setTimeout(check,500)};document.querySelector('#ungroup').onclick=()=>{ed.ungroup();setTimeout(check,500)};document.querySelector('#check').onclick=check;
 // 程序化回归补充连续移动，鼠标拖动仍通过上方画布手动验证。
 document.querySelector('#run').onclick=async()=>{try{await reset();const logs=[];for(const mode of ['多选','分组']){if(mode==='分组')ed.group();for(const delta of [{x:120,y:60},{x:-80,y:30},{x:25,y:-50}]){const first=ed.flow.nodes()[0];const old=first.getBounds('box',ed.frame).x;ed.app.editor.move(delta.x,delta.y);await wait(150);if(Math.abs(first.getBounds('box',ed.frame).x-old)<1)throw Error(mode+'未实际移动');if(check().length)throw Error(mode+'拖动中连线脱开');ed.flow.afterTransform();await wait(250);if(check().length)throw Error(mode+'松手后连线脱开')}logs.push('PASS：'+mode+'连续移动时及松手后实际线头贴合')}ed.loadPage(ed.getPageJson());await wait(600);if(check().length)throw Error('分组重载后连线脱开');logs.push('PASS：分组保存重载后线头贴合');ed.app.editor.select(ed.frame.children.filter(n=>n.tag==='Group'));ed.ungroup();await wait(300);if(check().length)throw Error('解散后连线脱开');logs.push('PASS：解散后线头贴合');ed.app.editor.select(ed.flow.nodes()[0]);ed.app.editor.move(35,20);await wait(200);ed.flow.afterTransform();await wait(200);if(check().length)throw Error('单节点移动后连线脱开');logs.push('PASS：单节点移动后线头贴合');report.textContent=logs.join('\n')}catch(e){report.textContent+='\nFAIL：'+e.message}};
+// 单独验证分组操作，避免后续拖动或重载的强制重算掩盖首帧错位。
+const groupCheck = document.createElement('button');
+groupCheck.textContent = '检查分组首帧';
+document.querySelector('header').append(groupCheck);
+groupCheck.onclick = async () => {
+  try {
+    await reset();
+    for (const scale of [0.41, 0.77]) {
+      ed.zoomTo(scale);
+      await wait(200);
+      ed.app.editor.move(91, -53);
+      await wait(200);
+      if (check().length) throw Error('分组前连线已脱开');
+      // 导线与拐点手柄应使用同一套世界坐标，选中组内连线时也要一致。
+      const line = ed.flow.connectors()[0];
+      const group = ed.group();
+      if (!group || check().length) throw Error('成组完成时连线脱开');
+      await wait(300);
+      if (check().length) throw Error('成组渲染后连线脱开');
+      const outerGroup = ed.group();
+      if (!outerGroup || check().length) throw Error('嵌套成组时连线脱开');
+      await wait(300);
+      ed.app.editor.select(line);
+      ed.flow.updateBendHandle();
+      const path = line.wire.getPathString().match(/-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi).map(Number);
+      const start = line.wire.getWorldPoint({ x: path[0], y: path[1] });
+      const end = line.wire.getWorldPoint({ x: path.at(-2), y: path.at(-1) });
+      const handle = ed.flow.bendHandle;
+      if (!handle?.visible || Math.hypot((start.x + end.x) / 2 - handle.x, (start.y + end.y) / 2 - handle.y) > 0.5) {
+        throw Error('成组后导线与拐点手柄错位');
+      }
+      ed.app.editor.select(outerGroup);
+      ed.ungroup();
+      if (check().length) throw Error('外层分组解散时连线脱开');
+      ed.app.editor.select(group);
+      ed.ungroup();
+      if (check().length) throw Error('解散完成时连线脱开');
+    }
+    report.textContent = 'PASS：41% 和 77% 缩放下，成组、嵌套成组及解散后，导线端点与拐点手柄均对齐';
+  } catch (e) {
+    report.textContent += '\nFAIL：' + e.message;
+  }
+};
 await reset();
 </script></body></html>

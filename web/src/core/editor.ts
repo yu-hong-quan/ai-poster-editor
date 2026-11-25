@@ -1049,7 +1049,7 @@ export class PosterEditor {
    * 把选中元素编成一个分组（单个元素也可以）。
    * 不用 editor.group：它会把多选模拟框的世界变换（含缩放层）写进分组，连线局部路径会错位。
    * 分组只带内容左上角的平移：子元素变成相对坐标，拖动时整组平移、选框贴住内容。
-   * dropTo 已保持世界外观，成组期间冻结连线重算，只同步缓存，避免一点击成组线就跑偏。
+   * 移入分组后先更新布局，再按实际节点位置重算路径。
    */
   group(name?: string) {
     const list = this.selected.filter((u) => !u.locked)
@@ -1093,7 +1093,7 @@ export class PosterEditor {
     n.__updateWorldMatrix?.()
   }
 
-  /** 换父级后先排版再同步连线缓存（调用方需已 beginStructureEdit），最后更新选中 */
+  /** 换父级后先排版再重算连线，最后更新选区，避免选框读取旧路径。 */
   private refreshAfterReparent(select?: IUI | IUI[]) {
     this.app.tree.updateLayout()
     this.flow.noteStructureChange()
