@@ -1,4 +1,4 @@
-import { App, Frame, UI, Group, RenderEvent, ResizeEvent, EditorEvent, EditorScaleEvent, PointerEvent, DragEvent, type IUI, type IUIInputData } from 'leafer-editor'
+import { App, Frame, UI, Group, RenderEvent, ResizeEvent, EditorEvent, EditorMoveEvent, EditorScaleEvent, PointerEvent, DragEvent, type IUI, type IUIInputData } from 'leafer-editor'
 import { History } from './history'
 import { describeChange } from './historyLabel'
 import { isWebFont, loadWebFontText, primaryFamily } from './webFonts'
@@ -118,6 +118,8 @@ export class PosterEditor {
   private ignoreChangeUntil = 0
   private clipboard: any[] = []
   private pasteCount = 0
+  /** 本轮指针操作里是否移动 / 缩放过选区，松手后用来补一次连线对齐 */
+  private movedSelection = false
 
   constructor(view: HTMLElement) {
     this.snapper = new Snapper(
@@ -148,15 +150,20 @@ export class PosterEditor {
     this.snapper.mount()
 
     this.app.editor.on(EditorEvent.SELECT, () => this.emit('select'))
+    // 拖过分组 / 多选后记下，松手再对齐连线缓存（拖动中不能重算，否则 lockLayout 下会跑偏）
+    this.app.editor.on(EditorMoveEvent.MOVE, () => {
+      this.movedSelection = true
+    })
     // 流程图节点缩放后重新生成图形，避免线宽 / 文字被拉伸
-    this.app.editor.on(EditorScaleEvent.SCALE, () =>
+    this.app.editor.on(EditorScaleEvent.SCALE, () => {
+      this.movedSelection = true
       this.selected.forEach((u) => {
         if (isFlowNode(u)) this.flow.syncNode(u)
         // 图表 / 泳道缩放：把缩放量换算成宽高并重新生成，文字不被拉伸
         if (isChart(u)) this.syncChartScale(u)
         if (isSwimlane(u)) this.syncSwimlaneScale(u)
-      }),
-    )
+      })
+    })
     this.app.on(PointerEvent.TAP, (e: PointerEvent) => this.onConnectTap(e))
     // 拖动已锁定的元素时提示（锁定元素可以选中，但不能移动 / 缩放 / 删除）
     this.app.on(DragEvent.START, (e: DragEvent) => {
@@ -191,7 +198,13 @@ export class PosterEditor {
     this.app.destroy()
   }
 
-  private onPointerUp = () => this.snapper.clear()
+  private onPointerUp = () => {
+    this.snapper.clear()
+    if (!this.movedSelection) return
+    this.movedSelection = false
+    // 等 Leafer 解除 lockLayout、清掉 dragging 后再对齐，避免仍走冻结分支
+    requestAnimationFrame(() => this.flow.afterTransform())
+  }
 
   // ------------------------------------------------------------------ events
 
@@ -1036,6 +1049,7 @@ export class PosterEditor {
    * 把选中元素编成一个分组（单个元素也可以）。
    * 不用 editor.group：它会把多选模拟框的世界变换（含缩放层）写进分组，连线局部路径会错位。
    * 分组只带内容左上角的平移：子元素变成相对坐标，拖动时整组平移、选框贴住内容。
+   * dropTo 已保持世界外观，成组期间冻结连线重算，只同步缓存，避免一点击成组线就跑偏。
    */
   group(name?: string) {
     const list = this.selected.filter((u) => !u.locked)
@@ -1056,12 +1070,17 @@ export class PosterEditor {
     }
     if (!Number.isFinite(minX) || !Number.isFinite(minY)) return
     const g = new Group({ editable: true, hitChildren: false, name: groupName, x: minX, y: minY })
-    // 组放在最上层那个元素原来的位置，避免成组后整组掉到最底
-    parent.add(g, parent.children.indexOf(ordered[ordered.length - 1]))
-    this.flushWorld(parent)
-    this.flushWorld(g)
-    for (const ui of ordered) ui.dropTo(g)
-    this.refreshAfterReparent(g)
+    this.flow.beginStructureEdit()
+    try {
+      // 组放在最上层那个元素原来的位置，避免成组后整组掉到最底
+      parent.add(g, parent.children.indexOf(ordered[ordered.length - 1]))
+      this.flushWorld(parent)
+      this.flushWorld(g)
+      for (const ui of ordered) ui.dropTo(g)
+      this.refreshAfterReparent(g)
+    } finally {
+      this.flow.endStructureEdit()
+    }
     this.commit(`成组 ${groupName}`)
     this.emit('change')
     return g
@@ -1074,8 +1093,9 @@ export class PosterEditor {
     n.__updateWorldMatrix?.()
   }
 
-  /** 换父级后重算连线并刷新布局，再更新选中（选框要用新的包围盒） */
+  /** 换父级后先排版再同步连线缓存（调用方需已 beginStructureEdit），最后更新选中 */
   private refreshAfterReparent(select?: IUI | IUI[]) {
+    this.app.tree.updateLayout()
     this.flow.noteStructureChange()
     this.app.tree.updateLayout()
     if (select) this.app.editor.select(select as any)
@@ -1086,39 +1106,49 @@ export class PosterEditor {
     const groups = this.selected.filter((u) => isGroupTag(u.tag))
     if (!groups.length) return
     const released: IUI[] = []
-    for (const g of groups) {
-      const p = g.parent
-      if (!p) continue
-      let idx = p.children.indexOf(g)
-      for (const child of [...(g.children ?? [])] as IUI[]) {
-        child.dropTo(p, idx++)
-        child.editable = true
-        released.push(child)
+    this.flow.beginStructureEdit()
+    try {
+      for (const g of groups) {
+        const p = g.parent
+        if (!p) continue
+        let idx = p.children.indexOf(g)
+        for (const child of [...(g.children ?? [])] as IUI[]) {
+          child.dropTo(p, idx++)
+          child.editable = true
+          released.push(child)
+        }
+        g.destroy()
       }
-      g.destroy()
+      this.refreshAfterReparent(released)
+    } finally {
+      this.flow.endStructureEdit()
     }
-    this.refreshAfterReparent(released)
     this.commit('解散分组')
     this.emit('change')
   }
 
   /** 解散画板中的所有分组（含嵌套） */
   ungroupAll() {
-    let found = true
-    while (found) {
-      found = false
-      for (const g of [...(this.frame.children as IUI[])].filter((u) => isGroupTag(u.tag))) {
-        found = true
-        let idx = this.frame.children.indexOf(g)
-        for (const child of [...(g.children ?? [])] as IUI[]) {
-          child.dropTo(this.frame, idx++)
-          child.editable = true
+    this.flow.beginStructureEdit()
+    try {
+      let found = true
+      while (found) {
+        found = false
+        for (const g of [...(this.frame.children as IUI[])].filter((u) => isGroupTag(u.tag))) {
+          found = true
+          let idx = this.frame.children.indexOf(g)
+          for (const child of [...(g.children ?? [])] as IUI[]) {
+            child.dropTo(this.frame, idx++)
+            child.editable = true
+          }
+          g.destroy()
         }
-        g.destroy()
       }
+      this.app.editor.cancel()
+      this.refreshAfterReparent()
+    } finally {
+      this.flow.endStructureEdit()
     }
-    this.app.editor.cancel()
-    this.refreshAfterReparent()
     this.commit('解散全部分组')
     this.emit('change')
   }
@@ -1127,15 +1157,20 @@ export class PosterEditor {
   moveOutOfGroup() {
     const list = this.selected.filter((u) => u.parent && u.parent !== this.frame && u.parent.parent)
     if (!list.length) return
-    for (const ui of list) {
-      const g = ui.parent!
-      const gp = g.parent!
-      ui.dropTo(gp, gp.children.indexOf(g) + 1)
-      ui.editable = true
-      if (!g.children.length) g.destroy()
+    this.flow.beginStructureEdit()
+    try {
+      for (const ui of list) {
+        const g = ui.parent!
+        const gp = g.parent!
+        ui.dropTo(gp, gp.children.indexOf(g) + 1)
+        ui.editable = true
+        if (!g.children.length) g.destroy()
+      }
+      this.closeOpenedGroups()
+      this.refreshAfterReparent(list)
+    } finally {
+      this.flow.endStructureEdit()
     }
-    this.closeOpenedGroups()
-    this.refreshAfterReparent(list)
     this.commit('移出分组')
     this.emit('change')
   }
@@ -1145,10 +1180,15 @@ export class PosterEditor {
     const ui = this.findById(id),
       g = this.findById(groupId)
     if (!ui || !g || ui === g || !isGroupTag(g.tag) || this.isAncestor(ui, g)) return
-    const old = ui.parent
-    ui.dropTo(g)
-    if (old && old !== this.frame && isGroupTag(old.tag) && !old.children.length) old.destroy()
-    this.refreshAfterReparent()
+    this.flow.beginStructureEdit()
+    try {
+      const old = ui.parent
+      ui.dropTo(g)
+      if (old && old !== this.frame && isGroupTag(old.tag) && !old.children.length) old.destroy()
+      this.refreshAfterReparent()
+    } finally {
+      this.flow.endStructureEdit()
+    }
     this.commit('移入分组')
     this.emit('change')
   }

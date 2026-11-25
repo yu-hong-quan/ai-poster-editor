@@ -75,6 +75,28 @@ function syncWorldChain(ui?: IUI | null) {
   }
 }
 
+/** ui 是否就是 movers 之一，或在其中某个之下（拖分组时整棵子树一起动） */
+function coveredByMovers(ui: IUI, movers: IUI[]) {
+  for (const m of movers) {
+    if (ui === m) return true
+    for (let p = ui.parent; p; p = p.parent) if (p === m) return true
+  }
+  return false
+}
+
+/**
+ * 两端节点与连线相对同一父级的几何指纹。
+ * 优先读 x/y/宽高，避免拖分组时 getBounds 在 lockLayout 下读到半新半旧矩阵。
+ */
+function relativeGeomKey(from: IUI, to: IUI, parent: IUI) {
+  if (from.parent === parent && to.parent === parent) {
+    return [from.x, from.y, from.width, from.height, to.x, to.y, to.width, to.height].map((n) => Math.round(Number(n) || 0)).join(',')
+  }
+  const fb = from.getBounds('box', parent),
+    tb = to.getBounds('box', parent)
+  return [fb.x, fb.y, fb.width, fb.height, tb.x, tb.y, tb.width, tb.height].map((n) => Math.round(n)).join(',')
+}
+
 export const isFlowNode = (ui?: IUI | null): boolean => !!ui && ui.tag === 'Box' && !!(ui as any).data?.flow
 export const isConnector = (ui?: IUI | null): boolean => !!ui && !!(ui as any).data?.conn
 
@@ -169,9 +191,19 @@ export const labelOf = (box: IUI) => (box.children as IUI[] | undefined)?.find((
  */
 export class FlowManager {
   private motions = new Map<IUI, { animation: ReturnType<Path['animate']> }>()
+  /** 成组 / 解散期间禁止渲染驱动的连线重算，否则 dropTo 后矩阵未稳就会把线算偏 */
+  private structureEditing = false
   playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   constructor(private ed: PosterEditor) {
     document.addEventListener('visibilitychange', this.syncPlayback)
+  }
+
+  beginStructureEdit() {
+    this.structureEditing = true
+  }
+
+  endStructureEdit() {
+    this.structureEditing = false
   }
 
   /** 页面隐藏时停播，返回后仅恢复用户允许的动画，不改变作品配置。 */
@@ -367,14 +399,75 @@ export class FlowManager {
 
   /**
    * 元素刚换过父级（成组 / 解散 / 移入移出）后调用。
-   * 连线路径按上一次父级的局部坐标缓存，不重算就会在新变换下错位；解散再 dropTo 回去才看起来正常。
+   * dropTo 已保持世界位置：连线与两端若仍在同一父级下，只同步缓存键，禁止按半新矩阵重算（否则一点击成组线就跑偏）。
+   * 仅当端点拆散到不同父级时才真正重算路径。
    */
   noteStructureChange() {
     for (const c of this.connectors()) {
+      const from = (c as any).fromNode as IUI | null | undefined
+      const to = (c as any).toNode as IUI | null | undefined
+      if (this.adoptConnectorCache(c, from, to)) continue
       ;(c as any)._lastKey = null
       ;(c as any)._relKey = null
+      ;(c as any)._allowUpdate = true
+      try {
+        ;(c as any).update?.()
+      } finally {
+        ;(c as any)._allowUpdate = false
+      }
+    }
+  }
+
+  /**
+   * 拖分组 / 多选平移结束后调用。
+   * 整组平移同样只更新缓存；只有相对关系变了才重算。
+   */
+  afterTransform() {
+    for (const c of this.connectors()) {
+      const from = (c as any).fromNode as IUI | null | undefined
+      const to = (c as any).toNode as IUI | null | undefined
+      if (this.adoptConnectorCache(c, from, to)) continue
+      ;(c as any)._lastKey = null
       ;(c as any).update?.()
     }
+  }
+
+  /**
+   * dropTo / 整组平移后：世界外观已正确，把插件的世界缓存键对齐到当前位置，避免下一帧误判“节点动了”而重算。
+   * @returns 是否已接管（true 则调用方不要再 update）
+   */
+  private adoptConnectorCache(c: IUI, from?: IUI | null, to?: IUI | null) {
+    if (!from || !to || !c.parent) return false
+    if (from.parent !== c.parent || to.parent !== c.parent) return false
+    if (!(c as any).wire?.path) return false
+    syncWorldChain(from)
+    syncWorldChain(to)
+    syncWorldChain(c)
+    const opt = (c as any).options
+    const fb = from.worldBoxBounds
+    const tb = to.worldBoxBounds
+    if (!opt || !fb || !tb) return false
+    // 与 leafer-connector makeNodeKey 格式一致，否则下一帧仍会当成缓存失效
+    ;(c as any)._lastKey =
+      `${fb.x.toFixed(1)},${fb.y.toFixed(1)},${fb.width.toFixed(1)},${fb.height.toFixed(1)}|` +
+      `${tb.x.toFixed(1)},${tb.y.toFixed(1)},${tb.width.toFixed(1)},${tb.height.toFixed(1)}|` +
+      `${opt.routeType}|${opt.padding}|${opt.margin}|${opt.cornerRadius}|${opt.scaleMode}`
+    ;(c as any)._relKey = relativeGeomKey(from, to, c.parent)
+    const conn = (c as any).data?.conn as ConnData | undefined
+    if (conn) {
+      this.routeFor(conn)
+      ;(c as any)._routingKey = this.routingKey
+    }
+    return true
+  }
+
+  /** 当前编辑器正在拖的对象是否同时带着这条连线的两端（整组平移，本地路径不该重算） */
+  private isRigidDrag(c: IUI, from: IUI, to: IUI) {
+    const ed = this.ed.app.editor as any
+    if (!ed?.dragging && !ed?.moving) return false
+    const movers = ed.list as IUI[] | undefined
+    if (!movers?.length) return false
+    return coveredByMovers(c, movers) && coveredByMovers(from, movers) && coveredByMovers(to, movers)
   }
 
   nodeById(id: string) {
@@ -533,18 +626,20 @@ export class FlowManager {
     const opts = (c as any).options
     const rawUpdate = (c as any).update.bind(c)
     ;(c as any).update = () => {
+      // 成组过程中排版/渲染会抢先 update；有现成路径就先不动，等 adoptConnectorCache 只同步缓存
+      if (this.structureEditing && (c as any).wire?.path && !(c as any)._allowUpdate) return
+      // 拖整组时 Leafer 会 lockLayout，世界矩阵半新半旧；若仍按 worldBoxBounds 重算，线会当场跑偏
+      if (this.isRigidDrag(c, from, to) && (c as any).wire?.path) return
       // 节点和连线可能都在分组里，只刷新画板矩阵不够，分组自己的平移/缩放会漏掉
       syncWorldChain(from)
       syncWorldChain(to)
       syncWorldChain(c)
       if (from.parent && to.parent) {
-        // 相对连线父级的几何没变 = 整组在平移，本地路径应保持；强行按世界坐标重算会在拖动中错位
+        // 相对父级的 x/y 没变 = 只是父级在平移，本地路径应原样跟着走
         const parent = c.parent
-        if (parent) {
-          const fb = from.getBounds('box', parent),
-            tb = to.getBounds('box', parent)
-          const relKey = [fb.x, fb.y, fb.width, fb.height, tb.x, tb.y, tb.width, tb.height].map((n) => Math.round(n)).join(',')
-          if ((c as any)._relKey === relKey && (c as any)._lastKey != null && (c as any).wire?.path) return
+        if (parent && (c as any).wire?.path) {
+          const relKey = relativeGeomKey(from, to, parent)
+          if ((c as any)._relKey === relKey && (c as any)._lastKey != null) return
           ;(c as any)._relKey = relKey
         }
         const conn = (c as any).data?.conn as ConnData
