@@ -16,8 +16,8 @@ export interface ContactItem {
   icon: string
 }
 
-/** 作者邮箱：「关于」中的联系方式与「帮助 → 问题反馈」都使用它。公开仓库请填可对外公开的联系邮箱。 */
-export const AUTHOR_EMAIL = 'hello@example.com'
+/** 作者邮箱：「关于」中的联系方式与「帮助 → 问题反馈」都使用它。 */
+export const AUTHOR_EMAIL = '15017872695@163.com'
 
 /** 反馈邮件链接（自动带上产品名和版本号） */
 export const feedbackMailto = () => `mailto:${AUTHOR_EMAIL}?subject=${encodeURIComponent(`绘境 问题反馈 v${pkg.version}`)}`
