@@ -19,6 +19,8 @@ if GRSAI_API_KEY.startswith("sk-your"):  # .env.example 里的占位符
 GRSAI_BASE_URL = os.getenv("GRSAI_BASE_URL", "https://grsai.dakka.com.cn").rstrip("/")
 # 文本与图片模型分开配置；未设置环境变量时也提供完整的图片模型白名单。
 GRSAI_CHAT_MODEL = os.getenv("GRSAI_CHAT_MODEL", "gemini-3.8-flash")
+# 主模型渠道抖动时换这个备用文本模型再试一次（留空则不切换）。
+GRSAI_CHAT_FALLBACK_MODEL = os.getenv("GRSAI_CHAT_FALLBACK_MODEL", "gemini-3.7-flash").strip()
 GRSAI_IMAGE_MODEL = os.getenv("GRSAI_IMAGE_MODEL", "nano-banana-2")
 GRSAI_IMAGE_MODELS = [
     m.strip()

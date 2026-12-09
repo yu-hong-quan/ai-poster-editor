@@ -7,6 +7,7 @@
 > 版本：0.3.0（新增 PPT、流程图 / 工业流程图、手势操作）　｜　更新日期：2026-11-12
 > 面向：接手开发 / 维护本项目的工程师
 
+> 许可：见 [LICENSE](LICENSE)。仓库可公开浏览，但**未授权开源商用**；真实 Key、数据库密码、内测账号只放服务器 `.env`，不要写进仓库。
 > 部署：平台与管理后台共用镜像，后台入口为 `/admin/`。详见 [完整部署流程](docs/部署流程.md)，包含镜像发布、服务器更新、Nginx 配置和线上管理员创建。
 
 ---
@@ -230,7 +231,8 @@ npm run dev                         # http://localhost:5173
 |---|---|---|
 | `GRSAI_API_KEY` | 空 | grsai API Key。为空或仍是占位符 `sk-your…` 时视为未配置 |
 | `GRSAI_BASE_URL` | `https://grsai.dakka.com.cn` | 国内节点；海外可用 `https://grsaiapi.com` |
-| `GRSAI_CHAT_MODEL` | `gemini-3.8-flash` | 文案 / 改写 / 配色 / 版式 / 提示词优化使用的文本模型 |
+| `GRSAI_CHAT_MODEL` | `gemini-3.8-flash` | 文案 / 改写 / 配色 / 版式 / 流程图 / 提示词优化使用的文本模型 |
+| `GRSAI_CHAT_FALLBACK_MODEL` | `gemini-3.7-flash` | 主模型渠道抖动时的备用文本模型；留空则不切换 |
 | `GRSAI_IMAGE_MODEL` | `nano-banana-2` | 默认图片模型 |
 | `GRSAI_IMAGE_MODELS` | `nano-banana-2,nano-banana-fast,nano-banana-pro,nano-banana-2.1` | 前端下拉可选的图片模型（白名单，后端会校验） |
 | `CORS_ORIGINS` | `http://localhost:5173` | 允许跨域的前端来源，逗号分隔 |
@@ -523,7 +525,7 @@ CREATE TABLE templates (
 
 - 入口：点击顶栏 logo，或「文件 → 关于绘境 / 联系作者」。
 - 内容：名称、版本（读取 `web/package.json` 的 version）、简介、四大能力、联系作者。
-- 联系方式全部在 `web/src/config/about.ts` 中配置：`AUTHOR_EMAIL` 为作者邮箱（关于弹窗与「帮助 → 问题反馈」共用），`CONTACTS` 中 `value` 为空的项不显示（微信 / QQ 群预留）。仓库为私有，界面中不再出现 GitHub 链接。
+- 联系方式全部在 `web/src/config/about.ts` 中配置：`AUTHOR_EMAIL` 为作者邮箱（关于弹窗与「帮助 → 问题反馈」共用），`CONTACTS` 中 `value` 为空的项不显示（微信 / QQ 群预留）。公开仓库请把邮箱改成可对外公开的联系方式。
 
 ### 8.18 账号登录与功能鉴权（stores/auth.ts、views/LoginPage.vue、composables/guestGuard.ts）
 
